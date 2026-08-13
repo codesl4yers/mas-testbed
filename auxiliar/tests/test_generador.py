@@ -960,3 +960,66 @@ def test_el_texto_repetido_dentro_de_un_documento_si_se_descarta():
 
     assert [c.fila for c in unicos] == [0, 2]
     assert descartados == 1
+
+
+# --- ablación del enriquecimiento ------------------------------------------------
+
+
+def test_sin_enriquecer_se_codifica_el_texto_desnudo(fragmentos_jsonl, tmp_path):
+    """La ablación: mide si el prefijo de contexto aporta o contamina. El campo
+    `texto` ya está en el JSONL, así que no hace falta re-fragmentar."""
+    lotes: list[list[str]] = []
+    salida = tmp_path / "indice"
+
+    generar_indice(
+        fragmentos_jsonl,
+        salida,
+        CONFIG_PRUEBA,
+        codificar=codificador(lotes),
+        contar_tokens=contar_palabras,
+        campo="texto",
+    )
+
+    codificados = [t for lote in lotes for t in lote]
+    origen = [json.loads(l) for l in fragmentos_jsonl.read_text(encoding="utf-8").splitlines()]
+    assert codificados == [o["texto"] for o in origen]
+
+
+def test_el_reporte_deja_constancia_del_campo_codificado(fragmentos_jsonl, tmp_path):
+    """Dos índices con los mismos vectores y distinto campo son indistinguibles
+    si no queda escrito cuál se usó."""
+    salida = tmp_path / "indice"
+
+    reporte = generar_indice(
+        fragmentos_jsonl,
+        salida,
+        CONFIG_PRUEBA,
+        codificar=codificador(),
+        contar_tokens=contar_palabras,
+        campo="texto",
+    )
+
+    assert reporte.campo_codificado == "texto"
+    assert generar(fragmentos_jsonl, tmp_path / "i2").campo_codificado == "texto_enriquecido"
+
+
+def test_sin_enriquecer_la_metadata_sigue_sin_el_enriquecido(fragmentos_jsonl, tmp_path):
+    salida = tmp_path / "indice"
+
+    generar_indice(
+        fragmentos_jsonl, salida, CONFIG_PRUEBA,
+        codificar=codificador(), contar_tokens=contar_palabras, campo="texto",
+    )
+
+    for registro in leer_metadata(salida):
+        assert "texto_enriquecido" not in registro
+
+
+def test_la_cli_acepta_la_ablacion_y_los_prefijos():
+    parser = _construir_parser()
+
+    assert parser.parse_args([]).sin_enriquecer is False
+    assert parser.parse_args(["--sin-enriquecer"]).sin_enriquecer is True
+    assert parser.parse_args([]).prefijo_consulta == ""
+    assert parser.parse_args(["--prefijo-consulta", "query: "]).prefijo_consulta == "query: "
+    assert parser.parse_args(["--prefijo-fragmento", "passage: "]).prefijo_fragmento == "passage: "

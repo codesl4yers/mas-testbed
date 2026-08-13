@@ -83,6 +83,11 @@ K_FRAGMENTOS = 50
 
 CAMPO_A_CODIFICAR = "texto_enriquecido"
 
+# El texto desnudo, sin el prefijo de contexto. Es el otro brazo de la ablación:
+# el prefijo es idéntico para todos los fragmentos de una misma sección, así que
+# puede estar homogeneizándolos en vez de situarlos.
+CAMPO_SIN_ENRIQUECER = "texto"
+
 # El prefijo de contexto es una decisión del indexador, no un dato del corpus:
 # entra al encoder y no a lo que se reporta.
 CAMPOS_EXCLUIDOS: tuple[str, ...] = (CAMPO_A_CODIFICAR,)
@@ -109,6 +114,9 @@ class ReporteIndice:
 
     # Vectores que salieron de la caché en vez de un pase del encoder.
     n_reutilizados: int = 0
+    # Qué campo del fragmento se codificó. Dos índices con distinto campo son
+    # indistinguibles si no queda escrito cuál se usó.
+    campo_codificado: str = CAMPO_A_CODIFICAR
 
 
 def generar_indice(
@@ -118,6 +126,7 @@ def generar_indice(
     codificar: Callable[[list[str]], np.ndarray] | None = None,
     contar_tokens: Callable[[str], int] | None = None,
     on_progreso: Callable[[int, int], None] | None = None,
+    campo: str = CAMPO_A_CODIFICAR,
 ) -> ReporteIndice:
     """Codifica los fragmentos de ``entrada`` y escribe el índice en ``salida``.
 
@@ -126,7 +135,7 @@ def generar_indice(
     """
     import faiss
 
-    registros = _cargar_fragmentos(_ruta_de_entrada(entrada))
+    registros = _cargar_fragmentos(_ruta_de_entrada(entrada), campo)
     codificar = codificar or _codificador(config)
     contar_tokens = contar_tokens or _contador(config)
 
@@ -135,13 +144,13 @@ def generar_indice(
 
     # De una vez y antes de codificar: hacen falta para dimensionar los lotes.
     tokens = [
-        contar_tokens(texto_de_fragmento(r[CAMPO_A_CODIFICAR], config)) for r in registros
+        contar_tokens(texto_de_fragmento(r[campo], config)) for r in registros
     ]
     truncados = sum(1 for cuenta in tokens if cuenta > config.ventana_modelo)
 
     # El corpus trae el mismo dataset en dos formatos (lit-covid, CSV y XLSX):
     # cada uno conserva su fila en el índice, pero se codifica una sola vez.
-    a_codificar = [texto_de_fragmento(r[CAMPO_A_CODIFICAR], config) for r in registros]
+    a_codificar = [texto_de_fragmento(r[campo], config) for r in registros]
     repetidos = _textos_repetidos(a_codificar)
     cache: dict[str, np.ndarray] = {}
     reutilizados = 0
@@ -183,6 +192,7 @@ def generar_indice(
         vectores_por_fenomeno=_contar(str(r.get("fenomeno")) for r in registros),
         vectores_por_formato=_contar(str(r.get("formato")) for r in registros),
         n_reutilizados=reutilizados,
+        campo_codificado=campo,
     )
     (salida / NOMBRE_REPORTE).write_text(
         json.dumps(asdict(reporte), ensure_ascii=False, sort_keys=True, indent=2) + "\n",
@@ -200,7 +210,7 @@ def _ruta_de_entrada(entrada: Path) -> Path:
     return ruta / NOMBRE_ENTRADA if ruta.is_dir() else ruta
 
 
-def _cargar_fragmentos(ruta: Path) -> list[dict[str, Any]]:
+def _cargar_fragmentos(ruta: Path, campo: str = CAMPO_A_CODIFICAR) -> list[dict[str, Any]]:
     """Lee el JSONL entero a memoria: son ~350 MB y así la metadata se escribe en
     el mismo orden en que se indexó, sin fiarse de que dos recorridos coincidan."""
     if not ruta.is_file():
@@ -216,9 +226,9 @@ def _cargar_fragmentos(ruta: Path) -> list[dict[str, Any]]:
                 registro = json.loads(linea)
             except json.JSONDecodeError as error:
                 raise ValueError(f"{ruta}:{numero} no es JSON válido: {error}") from error
-            if not registro.get(CAMPO_A_CODIFICAR):
+            if not registro.get(campo):
                 raise ValueError(
-                    f"{ruta}:{numero} no trae {CAMPO_A_CODIFICAR!r}, que es lo que "
+                    f"{ruta}:{numero} no trae {campo!r}, que es lo que "
                     f"se codifica. ¿Viene de una versión antigua del fragmentador?"
                 )
             registros.append(registro)
@@ -1023,7 +1033,25 @@ def _construir_parser() -> argparse.ArgumentParser:
         default=None,
         help="post-filtro por idioma (§8.7); sin él no se filtra, que es lo que conviene",
     )
+    parser.add_argument(
+        "--sin-enriquecer",
+        action="store_true",
+        help=(
+            f"codifica {CAMPO_SIN_ENRIQUECER!r} en vez de {CAMPO_A_CODIFICAR!r}; "
+            f"es la ablación del prefijo de contexto"
+        ),
+    )
     parser.add_argument("--modelo", default=CONFIG_POR_DEFECTO.modelo)
+    parser.add_argument(
+        "--prefijo-consulta",
+        default=CONFIG_POR_DEFECTO.prefijo_consulta,
+        help="prefijo que el modelo pide para las consultas (e5: 'query: ')",
+    )
+    parser.add_argument(
+        "--prefijo-fragmento",
+        default=CONFIG_POR_DEFECTO.prefijo_fragmento,
+        help="prefijo que el modelo pide para los fragmentos (e5: 'passage: ')",
+    )
     parser.add_argument(
         "--desarrollo",
         action="store_true",
@@ -1065,6 +1093,8 @@ def main(argv: list[str] | None = None) -> int:
         dimension=args.dimension,
         lote=args.lote,
         presupuesto_atencion=args.presupuesto_atencion,
+        prefijo_consulta=args.prefijo_consulta,
+        prefijo_fragmento=args.prefijo_fragmento,
     )
 
     if args.entrada is not None and not _construir(args, config):
@@ -1085,10 +1115,17 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _construir(args: argparse.Namespace, config: ConfigEncoder) -> bool:
-    reporte = generar_indice(args.entrada, args.salida, config, on_progreso=avisador())
+    reporte = generar_indice(
+        args.entrada,
+        args.salida,
+        config,
+        on_progreso=avisador(),
+        campo=CAMPO_SIN_ENRIQUECER if args.sin_enriquecer else CAMPO_A_CODIFICAR,
+    )
 
     print(f"{reporte.n_vectores} vectores de {reporte.dimension} dims en {args.salida}")
     print(f"  modelo:        {reporte.modelo} ({reporte.pooling} pooling)", file=sys.stderr)
+    print(f"  codificado:    {reporte.campo_codificado}", file=sys.stderr)
     print(f"  tokens máx:    {reporte.tokens_max} (p95 {reporte.tokens_p95})", file=sys.stderr)
     print(f"  norma:         [{reporte.norma_min:.6f}, {reporte.norma_max:.6f}]", file=sys.stderr)
     print(f"  por fenómeno:  {reporte.vectores_por_fenomeno}", file=sys.stderr)
