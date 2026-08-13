@@ -45,7 +45,11 @@ from typing import Any
 
 import numpy as np
 
-from encoder import (
+# El encoder vive en auxiliar/: configura y carga el modelo, que es la capa que
+# construye el índice, no parte de lo que se entrega.
+sys.path.insert(0, str(Path(__file__).resolve().parent / "auxiliar"))
+
+from encoder import (  # noqa: E402
     CONFIG_POR_DEFECTO,
     NOMBRE_MODELO_DESARROLLO,
     POOLING,

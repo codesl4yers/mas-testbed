@@ -33,7 +33,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from contrato import (
+# El contrato, la limpieza y el segmentador viven en auxiliar/: son la capa que
+# construye los fragmentos, no parte de lo que se entrega.
+sys.path.insert(0, str(Path(__file__).resolve().parent / "auxiliar"))
+
+from contrato import (  # noqa: E402
     FENOMENOS,
     FORMATOS,
     IDIOMAS,
@@ -41,8 +45,8 @@ from contrato import (
     Documento,
     documento_desde_dict,
 )
-from limpieza import normalizar_texto
-from segmentador import segmentar
+from limpieza import normalizar_texto  # noqa: E402
+from segmentador import segmentar  # noqa: E402
 
 NOMBRE_SALIDA = "chunks.jsonl"
 NOMBRE_REPORTE = "reporte_fragmentacion.json"

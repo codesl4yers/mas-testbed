@@ -10,7 +10,7 @@ Identidad, precedencia del fenómeno, paralelismo y determinismo:
 
 Uso::
 
-    python orquestador.py --entrada fixtures --salida extraidos
+    python auxiliar/orquestador.py --entrada auxiliar/fixtures --salida extraidos
 """
 
 from __future__ import annotations

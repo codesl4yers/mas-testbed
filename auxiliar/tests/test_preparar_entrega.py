@@ -37,6 +37,33 @@ def test_los_modulos_necesarios_salen_de_los_imports_reales(tmp_path):
     assert [p.name for p in necesarios] == ["hoja.py", "honda.py", "raiz.py"]
 
 
+def test_las_dependencias_de_auxiliar_tambien_se_encuentran(tmp_path):
+    """El pipeline está repartido: `generador` arriba, `encoder` y el contrato en
+    `auxiliar/`. Buscando solo arriba, el paquete sale sin la mitad y no avisa."""
+    (tmp_path / "raiz.py").write_text("from hoja import algo\n", encoding="utf-8")
+    (tmp_path / "auxiliar").mkdir()
+    (tmp_path / "auxiliar" / "hoja.py").write_text("from honda import otro\n", encoding="utf-8")
+    (tmp_path / "auxiliar" / "honda.py").write_text("x = 1\n", encoding="utf-8")
+
+    necesarios = modulos_necesarios(tmp_path, "raiz")
+
+    assert [p.name for p in necesarios] == ["hoja.py", "honda.py", "raiz.py"]
+    assert (tmp_path / "auxiliar" / "hoja.py") in necesarios
+
+
+def test_un_modulo_de_la_raiz_gana_al_de_auxiliar(tmp_path):
+    """Si un nombre estuviera en las dos, se entrega el del entregable."""
+    (tmp_path / "raiz.py").write_text("from hoja import algo\n", encoding="utf-8")
+    (tmp_path / "hoja.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "auxiliar").mkdir()
+    (tmp_path / "auxiliar" / "hoja.py").write_text("x = 2\n", encoding="utf-8")
+
+    necesarios = modulos_necesarios(tmp_path, "raiz")
+
+    assert (tmp_path / "hoja.py") in necesarios
+    assert (tmp_path / "auxiliar" / "hoja.py") not in necesarios
+
+
 def test_la_entrega_queda_con_la_estructura_esperada(tmp_path):
     origen = _proyecto_falso(tmp_path)
     destino = tmp_path / "entrega"

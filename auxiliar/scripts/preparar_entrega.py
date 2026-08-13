@@ -45,6 +45,9 @@ NOMBRE_INFORME = "informe_tecnico.pdf"
 
 MODULO_DE_ENTRADA = "generador"
 
+# Donde vive la capa que construye el entregable sin formar parte de él.
+DIRECTORIO_AUXILIAR = "auxiliar"
+
 
 @dataclass(frozen=True)
 class ReporteEntrega:
@@ -67,27 +70,38 @@ def nombre_de_encoder(modelo: str) -> str:
 
 
 def modulos_necesarios(raiz: Path, entrada: str = MODULO_DE_ENTRADA) -> list[Path]:
-    """Los ``.py`` de ``raiz`` que ``entrada`` necesita, directa o indirectamente.
+    """Los ``.py`` que ``entrada`` necesita, directa o indirectamente.
 
-    Solo sigue los imports que existen como módulo suelto en ``raiz``: los
-    paquetes externos los resuelve el intérprete del jurado.
+    Busca en ``raiz`` y en ``raiz/auxiliar``: el pipeline está repartido entre las
+    dos —``generador`` arriba, ``encoder`` y el contrato abajo— y quedarse solo
+    con los de arriba produciría un paquete que no arranca, sin avisar.
+
+    Solo sigue los imports que existen como módulo suelto en alguna de las dos:
+    los paquetes externos los resuelve el intérprete del jurado.
     """
     raiz = Path(raiz)
-    propios = {ruta.stem for ruta in raiz.glob("*.py")}
+    carpetas = [raiz, raiz / DIRECTORIO_AUXILIAR]
 
-    encontrados: set[str] = set()
+    # El primero que aparezca gana, y la raíz va delante: si un módulo estuviera
+    # duplicado, se entrega el del entregable y no su copia.
+    ubicacion = {
+        ruta.stem: ruta
+        for carpeta in reversed(carpetas)
+        if carpeta.is_dir()
+        for ruta in carpeta.glob("*.py")
+    }
+
+    encontrados: dict[str, Path] = {}
     pendientes = [entrada]
     while pendientes:
         modulo = pendientes.pop()
-        if modulo in encontrados:
+        if modulo in encontrados or modulo not in ubicacion:
             continue
-        ruta = raiz / f"{modulo}.py"
-        if not ruta.is_file():
-            continue
-        encontrados.add(modulo)
-        pendientes.extend(dep for dep in _imports_de(ruta) if dep in propios)
+        ruta = ubicacion[modulo]
+        encontrados[modulo] = ruta
+        pendientes.extend(dep for dep in _imports_de(ruta) if dep in ubicacion)
 
-    return sorted((raiz / f"{modulo}.py" for modulo in encontrados), key=lambda p: p.name)
+    return sorted(encontrados.values(), key=lambda p: p.name)
 
 
 def _imports_de(ruta: Path) -> set[str]:

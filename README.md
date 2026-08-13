@@ -23,7 +23,7 @@ prohíbe las arquitecturas decoder en indexación y recuperación.
 | **Cobertura** | 1818 de 1826 documentos con vectores (los 8 huecos son conocidos y legítimos) |
 | **Métricas del reto** | **F1@3** = 0,169 de 0,799 alcanzable · **NDCG@10** = 0,123 |
 | **Ground truth interno** | 50 consultas etiquetadas a mano × 5 fragmentos (`auxiliar/ground/`) |
-| **Pruebas** | 724, `python -m pytest` |
+| **Pruebas** | 726, `python -m pytest` |
 
 Las dos métricas están medidas contra el ground truth interno del equipo. **El techo de F1@3 sobre ese conjunto es 0,7989**, no 1,0:
 casi todas sus consultas marcan 4 o 5 documentos relevantes y el entregable solo
@@ -147,14 +147,15 @@ fragmento se trunca, sale con código 1 y no escribe resultados.
 
 ## Estructura
 
+Arriba quedan los tres CLI que producen y consultan el índice; todo lo que los
+sostiene está en `auxiliar/`. Los tres **importan de `auxiliar/`** —`generador`
+necesita `encoder`, y `fragmentador` el contrato y el segmentador—, así que las
+dos carpetas viajan juntas: copiar solo la raíz no da un pipeline que arranque.
+`auxiliar/scripts/preparar_entrega.py` es el que arma un paquete con las dos.
 
 ```
 resultados.jsonl     el entregable: 50 consultas x top-3 documentos
-contrato.py          Bloque, Documento, calcular_doc_id, validar_documento
-limpieza.py          normalización, idioma, detección de repetidos
-segmentador.py       fronteras de oración por idioma (pysbd + re-fusión)
 fragmentador.py      Fragmento, ConfigFragmentacion, cascada de tres capas y CLI
-encoder.py           configuración del encoder, carga del modelo, conteo de tokens
 generador.py         índice FAISS, recuperación y entregable
 generador_grafo.py   componente bonus: léxico, NER, RE y grafo (§7)
 base_vectorial/
@@ -164,11 +165,15 @@ chunks/              chunks.jsonl, la entrada del indexador
 docs/                bitácora: por qué cada decisión es la que es
 
 auxiliar/            todo lo que construye lo anterior y no se entrega
+  contrato.py        Bloque, Documento, calcular_doc_id, validar_documento
+  limpieza.py        normalización, idioma, detección de repetidos
+  segmentador.py     fronteras de oración por idioma (pysbd + re-fusión)
+  encoder.py         configuración del encoder, carga del modelo, conteo de tokens
   orquestador.py     recorrido, persistencia y CLI de extracción
   indice.py          lectura del índice maestro de ADL (solo lee)
   extractores/       pdf, json_, tabular, imagen, pbf, texto + comun y ocr
   scripts/           verificación, evaluación, barrido y ensamblado
-  tests/             685 pruebas       fixtures/  corpus sintético
+  tests/             726 pruebas       fixtures/  corpus sintético
   ground/            ground truth interno: 50 consultas + metodología
 
 base_documental/     corpus real de ADL (solo lectura, fuera de git)
