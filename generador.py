@@ -1102,6 +1102,12 @@ def _construir_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--lote", type=int, default=CONFIG_POR_DEFECTO.lote)
     parser.add_argument(
+        "--ventana-modelo",
+        type=int,
+        default=CONFIG_POR_DEFECTO.ventana_modelo,
+        help="ventana de contexto del modelo; con e5 son 512, no la de granite",
+    )
+    parser.add_argument(
         "--presupuesto-atencion",
         type=int,
         default=CONFIG_POR_DEFECTO.presupuesto_atencion,
@@ -1132,6 +1138,7 @@ def main(argv: list[str] | None = None) -> int:
         presupuesto_atencion=args.presupuesto_atencion,
         prefijo_consulta=args.prefijo_consulta,
         prefijo_fragmento=args.prefijo_fragmento,
+        ventana_modelo=args.ventana_modelo,
     )
 
     if args.entrada is not None and not _construir(args, config):

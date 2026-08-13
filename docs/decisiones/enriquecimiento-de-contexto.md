@@ -105,18 +105,33 @@ puede empeorar la precisión dentro de un documento aunque mejore la
 recuperación entre documentos. Con p95 de 35 tokens sobre un fragmento mediano
 de 247, la proporción es baja, pero no es cero.
 
-La decisión de mantenerlo es **provisional hasta la ablación**, y desde el 12 de
-agosto ya no hay nada que la bloquee: existe el ground truth —50 consultas
-etiquetadas, cinco fragmentos cada una, `auxiliar/ground/ground_truth.json`— y
-existe con qué medirlo, `auxiliar/scripts/evaluar.py`. La línea base con prefijo
-es F1@3 = 0,169 y NDCG@10 = 0,123 (`recuperacion-y-entregable.md` §10.4).
+La decisión de mantenerlo **ya no es provisional: se midió el 13 de agosto y el
+prefijo se queda.**
 
-Falta lanzar la otra mitad: la misma medición **sin** prefijo, con idéntica
-configuración de chunking y encoder. Es una re-corrida del generador sobre el
-mismo `chunks.jsonl`, porque el campo `texto` no cambia: basta codificar `texto`
-en vez de `texto_enriquecido`. Cuesta re-codificar los 134.317 vectores —del
-orden de 1,5 h de GPU—, que es lo único que ahora la separa de estar decidida.
-Si el prefijo no aporta, se quita y se documenta.
+Los dos brazos, mismo `chunks.jsonl`, mismo encoder, misma configuración; lo
+único que cambia es qué campo se codifica:
+
+| | F1@3 | NDCG@10 binario | NDCG@10 graduado |
+|---|---|---|---|
+| **`texto_enriquecido`** (con prefijo) | **0,169** | 0,123 | 0,114 |
+| `texto` (sin prefijo) | 0,139 | 0,123 | 0,116 |
+
+**+22 % relativo de F1@3 a favor del prefijo, y NDCG@10 idéntico.**
+
+El reparto del efecto es coherente con lo que el prefijo aporta: el breadcrumb y
+el observatorio ayudan a identificar **de qué documento** habla el fragmento, que
+es lo que F1@3 mide; no cambian la discriminación **entre fragmentos** del mismo
+documento, que es lo que mueve NDCG@10.
+
+Con eso queda descartada la hipótesis que motivó la ablación. Se sospechaba que
+el prefijo, idéntico para todos los fragmentos de una misma sección, los estaba
+homogeneizando —y que de ahí venía el desajuste entre el recall de documentos
+(0,553) y el de fragmentos (0,232)—. **No es el prefijo**: quitarlo no mejora el
+NDCG@10 ni una milésima y empeora el F1@3. Ese desajuste hay que explicarlo por
+otro lado.
+
+El índice de la ablación queda en `experimentos/sin_enriquecer/`, con
+`campo_codificado: "texto"` en su reporte para que no se confunda con el bueno.
 
 ## 7. Verificación en código
 

@@ -37,6 +37,7 @@ from generador import (  # noqa: E402
     responder_consultas,
 )
 from generador import _construir_parser  # noqa: E402
+from encoder import CONFIG_POR_DEFECTO  # noqa: E402
 
 from conftest import bloque  # noqa: E402
 
@@ -1047,3 +1048,12 @@ def test_sin_volcado_no_se_escribe_nada_extra(indice_de_cuatro, tmp_path):
     responder(indice_de_cuatro, [Consulta("q001", "alfa")], tmp_path / "r.jsonl")
 
     assert list(tmp_path.glob("candidatos*")) == []
+
+
+def test_la_cli_acepta_la_ventana_del_modelo():
+    """e5-small tiene ventana 512, no 32768: sin poder declararlo, el conteo de
+    truncados saldria en cero y el truncamiento pasaria en silencio."""
+    parser = _construir_parser()
+
+    assert parser.parse_args([]).ventana_modelo == CONFIG_POR_DEFECTO.ventana_modelo
+    assert parser.parse_args(["--ventana-modelo", "512"]).ventana_modelo == 512
