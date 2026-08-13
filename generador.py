@@ -413,6 +413,7 @@ def responder_consultas(
     expandir: bool = False,
     reordenar: bool = False,
     reranker: bool = False,
+    volcar_candidatos: Path | None = None,
 ) -> ReporteConsultas:
     """Responde las consultas contra el índice de ``indice`` y escribe ``salida``.
 
@@ -469,6 +470,7 @@ def responder_consultas(
     fragmentos_cortos: list[str] = []
     n_reordenadas = 0
     n_reranqueadas = 0
+    volcados: list[dict[str, Any]] = []
 
     puntuar_reranker = None
     if reranker:
@@ -506,6 +508,26 @@ def responder_consultas(
                     candidatos = reordenar_por_entidades(candidatos, entidades)
                     n_reordenadas += 1
 
+            if volcar_candidatos is not None:
+                volcados.append(
+                    {
+                        "query_id": consulta.id,
+                        "consulta": consulta.texto,
+                        "candidatos": [
+                            {
+                                "fila": c.fila,
+                                "score": round(c.score, 6),
+                                "score_denso": (
+                                    None if c.score_denso is None else round(c.score_denso, 6)
+                                ),
+                                "chunk_id": c.metadata.get("chunk_id"),
+                                "doc_id": c.metadata.get("doc_id"),
+                            }
+                            for c in candidatos
+                        ],
+                    }
+                )
+
             documentos = agregar_por_documento(candidatos, top)
             if len(documentos) < top:
                 incompletas.append(consulta.id)
@@ -524,6 +546,15 @@ def responder_consultas(
     salida = Path(salida)
     salida.parent.mkdir(parents=True, exist_ok=True)
     salida.write_text("\n".join(lineas) + "\n", encoding="utf-8", newline="\n")
+
+    if volcar_candidatos is not None:
+        ruta_volcado = Path(volcar_candidatos)
+        ruta_volcado.parent.mkdir(parents=True, exist_ok=True)
+        ruta_volcado.write_text(
+            "".join(json.dumps(v, ensure_ascii=False) + "\n" for v in volcados),
+            encoding="utf-8",
+            newline="\n",
+        )
 
     return ReporteConsultas(
         n_consultas=len(pedidos),
@@ -1034,6 +1065,12 @@ def _construir_parser() -> argparse.ArgumentParser:
         help="post-filtro por idioma (§8.7); sin él no se filtra, que es lo que conviene",
     )
     parser.add_argument(
+        "--volcar-candidatos",
+        type=Path,
+        default=None,
+        help="guarda los k candidatos con sus scores, para barrer variantes sin re-correr",
+    )
+    parser.add_argument(
         "--sin-enriquecer",
         action="store_true",
         help=(
@@ -1161,6 +1198,7 @@ def _responder(
         expandir=args.expandir_consulta,
         reordenar=args.reordenar_entidades,
         reranker=args.reranker,
+        volcar_candidatos=args.volcar_candidatos,
     )
 
     print(f"{reporte.n_consultas} consultas respondidas en {destino}")

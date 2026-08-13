@@ -1023,3 +1023,27 @@ def test_la_cli_acepta_la_ablacion_y_los_prefijos():
     assert parser.parse_args([]).prefijo_consulta == ""
     assert parser.parse_args(["--prefijo-consulta", "query: "]).prefijo_consulta == "query: "
     assert parser.parse_args(["--prefijo-fragmento", "passage: "]).prefijo_fragmento == "passage: "
+
+
+def test_el_volcado_guarda_todos_los_candidatos(indice_de_cuatro, tmp_path):
+    """Una corrida con reranker cuesta minutos de GPU; volcar los candidatos
+    permite barrer variantes de agregacion despues, en CPU y en segundos."""
+    volcado = tmp_path / "candidatos.jsonl"
+
+    responder(
+        indice_de_cuatro,
+        [Consulta("q001", "alfa"), Consulta("q002", "beta")],
+        tmp_path / "r.jsonl",
+        volcar_candidatos=volcado,
+    )
+
+    lineas = [json.loads(l) for l in volcado.read_text(encoding="utf-8").splitlines()]
+    assert [l["query_id"] for l in lineas] == ["q001", "q002"]
+    assert all(c["chunk_id"] and c["doc_id"] for l in lineas for c in l["candidatos"])
+    assert lineas[0]["candidatos"][0]["score"] >= lineas[0]["candidatos"][-1]["score"]
+
+
+def test_sin_volcado_no_se_escribe_nada_extra(indice_de_cuatro, tmp_path):
+    responder(indice_de_cuatro, [Consulta("q001", "alfa")], tmp_path / "r.jsonl")
+
+    assert list(tmp_path.glob("candidatos*")) == []
