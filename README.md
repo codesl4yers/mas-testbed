@@ -6,7 +6,7 @@ Son tres capas encadenadas, cada una con su CLI y su artefacto:
 **extracción** (cada archivo → un `Documento` normalizado), **fragmentación**
 (cada documento → fragmentos de ≤250 palabras que nunca parten una oración) e
 **indexación y recuperación** (fragmentos → `index.faiss` → `resultados.jsonl`).
-Sobre el top-50 de FAISS entra un cross-encoder que reordena antes de recortar.
+Sobre el top-200 de FAISS entra un cross-encoder que reordena antes de recortar.
 No hay modelos generativos en ninguna parte: §4.2 del enunciado prohíbe las
 arquitecturas decoder en indexación y recuperación, y tanto el encoder como el
 reranker son encoder-only, comprobado en código antes de cargar los pesos.
@@ -16,12 +16,13 @@ reranker son encoder-only, comprobado en código antes de cargar los pesos.
 | | |
 |---|---|
 | **Encoder** | `ibm-granite/granite-embedding-311m-multilingual-r2` |
-| **Reranker** | `BAAI/bge-reranker-v2-m3` (XLM-RoBERTa, encoder-only, Apache 2.0) |
 | | ModernBERT, encoder-only, 768 dims, ventana 32.768, pooling CLS, Apache 2.0 |
+| **Reranker** | `BAAI/bge-reranker-v2-m3` sobre el top-200 |
+| | XLM-RoBERTa, encoder-only, Apache 2.0, 2,2 GB que baja `transformers` |
 | **Índice** | FAISS `IndexFlatIP`, vectores normalizados (producto interno = coseno) |
 | **Corpus** | 1826 documentos · 592.008 bloques · 119,4 M caracteres |
 | **Fragmentos** | 134.317 · mediana 140 palabras (p95 232) · p95 442 tokens · **0 truncados** |
-| **Vectores** | 134.317 × 768 · `index.faiss` 412 MB · `metadata.jsonl` 200 MB |
+| **Vectores** | 134.317 × 768 · `index.faiss` 394 MiB · `metadata.jsonl` 191 MiB |
 | **Entregable** | `resultados.jsonl`: 50 consultas × top-3 documentos + top-10 fragmentos |
 | **Cobertura** | 1818 de 1826 documentos con vectores (los 8 huecos son conocidos y legítimos) |
 | **Métricas del reto** | **F1@3** = 0,253 de 0,799 alcanzable · **NDCG@10** = 0,200 |
@@ -137,7 +138,7 @@ fragmento se trunca, sale con código 1 y no escribe resultados.
 | `--indice` | Directorio de un índice ya construido, para responder sin reconstruirlo. |
 | `--consultas` | El PDF de ADL tal cual, un `.jsonl`, o un texto con una consulta por línea. |
 | `--resultados` | Ruta del entregable. Por defecto, junto al índice. |
-| `--k` | Fragmentos que se piden a FAISS antes de agregar a documento (50). |
+| `--k` | Fragmentos que se piden a FAISS antes de reordenar (50; la entrega usa 200). |
 | `--top` | Documentos por consulta (3). |
 | `--top-fragmentos` | Fragmentos por consulta, para NDCG@10 (10). `0` los apaga. |
 | `--reranker` | Reordena el top-k con el cross-encoder. **+50 % de F1@3 y +63 % de NDCG@10**; es la corrida de entrega. |
