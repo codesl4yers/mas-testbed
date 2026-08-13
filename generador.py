@@ -72,6 +72,11 @@ TOP_DOCUMENTOS = 3
 # El 10 de NDCG@10. Con menos, la métrica tiene un techo por construcción.
 TOP_FRAGMENTOS = 10
 
+# Constante estándar de Reciprocal Rank Fusion. No se ajusta contra el ground
+# truth: calibrarla con las mismas 50 consultas con las que se mide es
+# sobreajuste, y el número dejaría de poder citarse.
+K_RRF = 60
+
 # Fragmentos que se piden a FAISS antes de agregar a documento. Sobra por encima
 # de TOP_DOCUMENTOS porque varios fragmentos caen en el mismo doc_id.
 K_FRAGMENTOS = 50
@@ -348,6 +353,8 @@ class Candidato:
     fila: int  # fila del índice, que es la línea de metadata.jsonl
     score: float
     metadata: dict[str, Any]
+    # El coseno, cuando ``score`` ya es el de una fusión y no un coseno.
+    score_denso: float | None = None
 
 
 @dataclass(frozen=True)
@@ -358,6 +365,7 @@ class Recuperado:
     score: float
     n_fragmentos: int  # diagnóstico, no criterio: el puesto lo da el mejor
     metadata: dict[str, Any]
+    score_denso: float | None = None
 
 
 @dataclass(frozen=True)
@@ -377,6 +385,8 @@ class ReporteConsultas:
     top_fragmentos: int = 0
     # Lo mismo para NDCG@10: menos de diez puestos es techo, no mal ranking.
     consultas_sin_fragmentos_completos: list[str] = field(default_factory=list)
+    n_consultas_expandidas: int = 0
+    n_reordenadas: int = 0
 
 
 def responder_consultas(
@@ -389,6 +399,8 @@ def responder_consultas(
     top: int = TOP_DOCUMENTOS,
     top_fragmentos: int = TOP_FRAGMENTOS,
     idioma: str | None = None,
+    expandir: bool = False,
+    reordenar: bool = False,
 ) -> ReporteConsultas:
     """Responde las consultas contra el índice de ``indice`` y escribe ``salida``.
 
@@ -434,7 +446,7 @@ def responder_consultas(
         raise ValueError("no hay ni una consulta que responder")
 
     codificar = codificar or _codificador(config)
-    vectores = _codificar_consultas(pedidos, codificar, config)
+    vectores, n_expandidas = _codificar_consultas(pedidos, codificar, config, expandir)
 
     # Pedir más de lo que hay hace que FAISS rellene con filas -1.
     k_efectivo = max(1, min(max(k, top), banco.ntotal))
@@ -443,6 +455,7 @@ def responder_consultas(
     descartados = 0
     incompletas: list[str] = []
     fragmentos_cortos: list[str] = []
+    n_reordenadas = 0
     lineas: list[str] = []
 
     with ruta_metadata.open("rb") as archivo:
@@ -464,6 +477,12 @@ def responder_consultas(
             documentos = agregar_por_documento(candidatos, top)
             if len(documentos) < top:
                 incompletas.append(consulta.id)
+
+            if reordenar:
+                entidades = {e.nombre for e in _reconocer(consulta.texto)}
+                if entidades:
+                    candidatos = reordenar_por_entidades(candidatos, entidades)
+                    n_reordenadas += 1
 
             fragmentos = mejores_fragmentos(candidatos, top_fragmentos)
             if len(fragmentos) < top_fragmentos:
@@ -492,24 +511,75 @@ def responder_consultas(
         consultas_sin_top_completo=incompletas,
         top_fragmentos=top_fragmentos,
         consultas_sin_fragmentos_completos=fragmentos_cortos,
+        n_consultas_expandidas=n_expandidas,
+        n_reordenadas=n_reordenadas,
     )
+
+
+def expandir_consulta(
+    texto: str,
+    reconocer: Callable[[str], list[Any]] | None = None,
+    gazetteer: dict[str, tuple[str, list[str]]] | None = None,
+) -> str:
+    """El texto con las variantes multilingües de sus entidades del gazetteer.
+
+    Las consultas vienen en español y el corpus es 75 % inglés: esto le da al
+    encoder los términos ingleses sin depender de que el vector salve el salto.
+    """
+    if reconocer is None or gazetteer is None:
+        # Perezoso: construir el índice no puede exigir NetworkX instalado.
+        from generador_grafo import GAZETTEER, extraer_entidades
+
+        reconocer = reconocer or extraer_entidades
+        gazetteer = GAZETTEER if gazetteer is None else gazetteer
+
+    minuscula = texto.casefold()
+    variantes: list[str] = []
+
+    for entidad in reconocer(texto):
+        if entidad.origen != "gazetteer":
+            continue
+        entrada = gazetteer.get(entidad.nombre)
+        if entrada is None:
+            continue
+        for variante in entrada[1]:
+            if variante.casefold() in minuscula or variante in variantes:
+                continue
+            variantes.append(variante)
+
+    # Lista y no `set`: el orden decide el texto que se codifica, y tiene que ser
+    # idéntico entre corridas (§1.4).
+    return f"{texto} {' '.join(variantes)}" if variantes else texto
+
+
+def _reconocer(texto: str) -> list[Any]:
+    """Entidades del texto, con el reconocedor del componente del grafo."""
+    from generador_grafo import extraer_entidades
+
+    return extraer_entidades(texto)
 
 
 def _codificar_consultas(
     consultas: list[Consulta],
     codificar: Callable[[list[str]], np.ndarray],
     config: ConfigEncoder,
-) -> np.ndarray:
-    """Vectores de consulta, normalizados igual que los del índice.
+    expandir: bool = False,
+) -> tuple[np.ndarray, int]:
+    """Vectores de consulta normalizados, y cuántas se expandieron.
 
     Se agrupa solo por ``config.lote``, sin presupuesto de atención: una consulta
     son dos líneas y el cuadrado de la longitud aquí no llega a apretar.
     """
-    textos = [texto_de_consulta(c.texto, config) for c in consultas]
+    crudos_texto = [expandir_consulta(c.texto) if expandir else c.texto for c in consultas]
+    expandidas = sum(
+        1 for original, final in zip(consultas, crudos_texto) if original.texto != final
+    )
+
+    textos = [texto_de_consulta(t, config) for t in crudos_texto]
     crudos = np.vstack(
         [codificar(textos[i : i + config.lote]) for i in range(0, len(textos), config.lote)]
     )
-    return normalizar(truncar_dimension(crudos, config.dimension))
+    return normalizar(truncar_dimension(crudos, config.dimension)), expandidas
 
 
 def filtrar_por_idioma(candidatos: list[Candidato], idioma: str | None) -> list[Candidato]:
@@ -541,6 +611,57 @@ def deduplicar_por_texto(candidatos: list[Candidato]) -> tuple[list[Candidato], 
         vistos.add(clave)
         unicos.append(candidato)
     return unicos, len(candidatos) - len(unicos)
+
+
+def reordenar_por_entidades(
+    candidatos: list[Candidato],
+    entidades: set[str],
+    k_rrf: int = K_RRF,
+    reconocer: Callable[[str], list[Any]] | None = None,
+) -> list[Candidato]:
+    """Funde el orden denso con el de solape de entidades, por RRF.
+
+    El score pasa a ser el de la fusión y el coseno se guarda en ``score_denso``:
+    sin sustituirlo, ``agregar_por_documento`` volvería a ordenar por coseno y
+    desharía el reordenamiento.
+    """
+    if not entidades or not candidatos:
+        return candidatos
+
+    if reconocer is None:
+        reconocer = _reconocer
+
+    solapes = [
+        len(entidades & {e.nombre for e in reconocer(str(c.metadata.get("texto", "")))})
+        for c in candidatos
+    ]
+
+    # Empates rotos por la posición densa: el solape empata mucho y sin esto dos
+    # corridas del mismo índice ordenarían distinto.
+    por_solape = sorted(range(len(candidatos)), key=lambda i: (-solapes[i], i))
+    rango_entidades = {posicion: rango for rango, posicion in enumerate(por_solape)}
+
+    fundidos = sorted(
+        (
+            -(1 / (k_rrf + denso + 1) + 1 / (k_rrf + rango_entidades[denso] + 1)),
+            denso,
+        )
+        for denso in range(len(candidatos))
+    )
+
+    return [
+        Candidato(
+            fila=candidatos[posicion].fila,
+            score=-puntuacion,
+            metadata=candidatos[posicion].metadata,
+            score_denso=(
+                candidatos[posicion].score
+                if candidatos[posicion].score_denso is None
+                else candidatos[posicion].score_denso
+            ),
+        )
+        for puntuacion, posicion in fundidos
+    ]
 
 
 def mejores_fragmentos(candidatos: list[Candidato], top: int) -> list[Candidato]:
@@ -580,6 +701,7 @@ def agregar_por_documento(
             score=candidato.score,
             n_fragmentos=conteo[doc_id],
             metadata=candidato.metadata,
+            score_denso=candidato.score_denso,
         )
         for doc_id, candidato in ordenados[:top]
     ]
@@ -609,6 +731,10 @@ def registro_de_resultado(
                 "fenomeno": documento.metadata.get("fenomeno"),
                 "observatorio": documento.metadata.get("observatorio"),
                 "score": round(documento.score, 6),
+                "score_denso": (
+                    None if documento.score_denso is None
+                    else round(documento.score_denso, 6)
+                ),
                 "n_fragmentos": documento.n_fragmentos,
                 "chunk_id": documento.metadata.get("chunk_id"),
                 "pagina": documento.metadata.get("pagina"),
@@ -626,6 +752,10 @@ def registro_de_resultado(
                 "doc_id": fragmento.metadata.get("doc_id"),
                 "fuente": fragmento.metadata.get("fuente"),
                 "score": round(fragmento.score, 6),
+                "score_denso": (
+                    None if fragmento.score_denso is None
+                    else round(fragmento.score_denso, 6)
+                ),
                 "pagina": fragmento.metadata.get("pagina"),
                 "texto": fragmento.metadata.get("texto"),
             }
@@ -822,6 +952,16 @@ def _construir_parser() -> argparse.ArgumentParser:
         help="fragmentos por consulta en el entregable (NDCG@10); 0 los apaga",
     )
     parser.add_argument(
+        "--expandir-consulta",
+        action="store_true",
+        help="anade a la consulta las variantes multilingues de sus entidades",
+    )
+    parser.add_argument(
+        "--reordenar-entidades",
+        action="store_true",
+        help="funde el orden denso con el solape de entidades por RRF",
+    )
+    parser.add_argument(
         "--idioma",
         default=None,
         help="post-filtro por idioma (§8.7); sin él no se filtra, que es lo que conviene",
@@ -924,6 +1064,8 @@ def _responder(
         top=args.top,
         top_fragmentos=args.top_fragmentos,
         idioma=args.idioma,
+        expandir=args.expandir_consulta,
+        reordenar=args.reordenar_entidades,
     )
 
     print(f"{reporte.n_consultas} consultas respondidas en {destino}")

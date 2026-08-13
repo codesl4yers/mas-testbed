@@ -23,7 +23,7 @@ prohíbe las arquitecturas decoder en indexación y recuperación.
 | **Cobertura** | 1818 de 1826 documentos con vectores (los 8 huecos son conocidos y legítimos) |
 | **Métricas del reto** | **F1@3** = 0,169 de 0,799 alcanzable · **NDCG@10** = 0,123 |
 | **Ground truth interno** | 50 consultas etiquetadas a mano × 5 fragmentos (`auxiliar/ground/`) |
-| **Pruebas** | 726, `python -m pytest` |
+| **Pruebas** | 740, `python -m pytest` |
 
 Las dos métricas están medidas contra el ground truth interno del equipo. **El techo de F1@3 sobre ese conjunto es 0,7989**, no 1,0:
 casi todas sus consultas marcan 4 o 5 documentos relevantes y el entregable solo
@@ -137,6 +137,8 @@ fragmento se trunca, sale con código 1 y no escribe resultados.
 | `--k` | Fragmentos que se piden a FAISS antes de agregar a documento (50). |
 | `--top` | Documentos por consulta (3). |
 | `--top-fragmentos` | Fragmentos por consulta, para NDCG@10 (10). `0` los apaga. |
+| `--expandir-consulta` | Añade a la consulta las variantes multilingües de sus entidades. **Apagado: medido, empeora.** |
+| `--reordenar-entidades` | Funde el orden denso con el solape de entidades por RRF. **Apagado: +0,002 en NDCG, ruido.** |
 | `--idioma` | Post-filtro por idioma (§8.7). Apagado por defecto. |
 | `--lote` | Textos por lote del encoder (4). |
 | `--presupuesto-atencion` | Tope de `lote × longitud²` por pasada. Bájalo si la GPU se queda sin memoria; el valor por defecto está calculado para 6 GB. |
@@ -173,7 +175,7 @@ auxiliar/            todo lo que construye lo anterior y no se entrega
   indice.py          lectura del índice maestro de ADL (solo lee)
   extractores/       pdf, json_, tabular, imagen, pbf, texto + comun y ocr
   scripts/           verificación, evaluación, barrido y ensamblado
-  tests/             726 pruebas       fixtures/  corpus sintético
+  tests/             740 pruebas       fixtures/  corpus sintético
   ground/            ground truth interno: 50 consultas + metodología
 
 base_documental/     corpus real de ADL (solo lectura, fuera de git)

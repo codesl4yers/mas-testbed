@@ -1,0 +1,240 @@
+"""Pruebas de la entrada del grafo de conocimiento en la recuperación.
+
+Las dos piezas —expandir la consulta y reordenar el top-k— reciben el
+reconocedor y el gazetteer por inyección: ``generador_grafo`` precompila sus
+expresiones regulares al importarse, y atar la suite a las 229 entidades reales
+la rompería cada vez que el componente bonus crezca.
+"""
+
+from dataclasses import dataclass
+
+import pytest
+
+from generador import Candidato, expandir_consulta, reordenar_por_entidades
+
+
+@dataclass(frozen=True)
+class EntidadFalsa:
+    nombre: str
+    origen: str = "gazetteer"
+
+
+GAZETTEER_PRUEBA = {
+    "inteligencia artificial": (
+        "TEMA",
+        ["inteligencia artificial", "artificial intelligence", "AI"],
+    ),
+    "china": ("PAIS", ["china", "República Popular China"]),
+}
+
+
+def reconocedor(*nombres):
+    """Un reconocedor que siempre devuelve las entidades dadas."""
+
+    def reconocer(texto):
+        return list(nombres)
+
+    return reconocer
+
+
+def reconocedor_por_texto(texto):
+    """Reconoce cada palabra del fragmento como una entidad."""
+    return [EntidadFalsa(palabra) for palabra in texto.split()]
+
+
+def candidato_con(fila, score, texto):
+    return Candidato(
+        fila=fila, score=score, metadata={"doc_id": f"D{fila}", "texto": texto}
+    )
+
+
+# --- el componente ---------------------------------------------------------------
+
+
+def test_el_componente_del_grafo_se_importa_desde_la_raiz():
+    """Vive en la raíz: es parte del entregable, no una herramienta."""
+    from generador_grafo import GAZETTEER, extraer_entidades
+
+    assert len(GAZETTEER) > 100
+    assert callable(extraer_entidades)
+
+
+def test_el_gazetteer_unifica_una_entidad_entre_idiomas():
+    """Es la razón de ser de todo esto: la consulta va en español y el corpus
+    es 75 % inglés."""
+    from generador_grafo import GAZETTEER, extraer_entidades
+
+    entidades = extraer_entidades("el papel de la inteligencia artificial")
+    nombres = [e.nombre for e in entidades if e.origen == "gazetteer"]
+
+    assert "inteligencia artificial" in nombres
+    assert "artificial intelligence" in GAZETTEER["inteligencia artificial"][1]
+
+
+# --- expansión de la consulta ----------------------------------------------------
+
+
+def test_la_consulta_gana_las_variantes_de_su_entidad():
+    expandida = expandir_consulta(
+        "el papel de la inteligencia artificial",
+        reconocer=reconocedor(EntidadFalsa("inteligencia artificial")),
+        gazetteer=GAZETTEER_PRUEBA,
+    )
+
+    assert expandida == "el papel de la inteligencia artificial artificial intelligence AI"
+
+
+def test_una_variante_ya_presente_no_se_repite():
+    """'inteligencia artificial' ya está en el texto: añadirla otra vez solo
+    sesga el vector hacia un término que la consulta ya tenía."""
+    expandida = expandir_consulta(
+        "inteligencia artificial",
+        reconocer=reconocedor(EntidadFalsa("inteligencia artificial")),
+        gazetteer=GAZETTEER_PRUEBA,
+    )
+
+    assert expandida.count("inteligencia artificial") == 1
+
+
+def test_sin_entidades_la_consulta_vuelve_intacta():
+    texto = "una pregunta sin ninguna entidad conocida"
+
+    assert expandir_consulta(
+        texto, reconocer=reconocedor(), gazetteer=GAZETTEER_PRUEBA
+    ) == texto
+
+
+def test_una_entidad_heuristica_no_aporta_variantes():
+    """Las de origen 'sigla' y 'capitalizada' no están en el gazetteer: no
+    tienen variantes multilingües que ofrecer."""
+    texto = "amenazas NBQR"
+    expandida = expandir_consulta(
+        texto,
+        reconocer=reconocedor(EntidadFalsa("NBQR", origen="sigla")),
+        gazetteer=GAZETTEER_PRUEBA,
+    )
+
+    assert expandida == texto
+
+
+def test_la_expansion_es_estable_entre_llamadas():
+    """El texto que se codifica tiene que ser idéntico entre corridas (§1.4)."""
+    argumentos = {
+        "reconocer": reconocedor(
+            EntidadFalsa("inteligencia artificial"), EntidadFalsa("china")
+        ),
+        "gazetteer": GAZETTEER_PRUEBA,
+    }
+
+    primera = expandir_consulta("pregunta", **argumentos)
+    segunda = expandir_consulta("pregunta", **argumentos)
+
+    assert primera == segunda
+    assert primera.endswith(
+        "artificial intelligence AI china República Popular China"
+    )
+
+
+# --- reordenamiento por entidades ------------------------------------------------
+
+
+def test_el_fragmento_con_mas_entidades_compartidas_sube():
+    """Es la señal que el vector diluye: coincidencia exacta de entidades.
+
+    Sube, pero no arrasa: RRF suma 1/(60+rango) de cada lista, asi que ganar el
+    ranking de entidades vale 1/61 frente a 1/62 y no compensa cualquier
+    distancia en el denso. Aqui el 2 adelanta al 1 y no alcanza al 0.
+    """
+    candidatos = [
+        candidato_con(0, 0.90, "nada que ver"),
+        candidato_con(1, 0.89, "tampoco"),
+        candidato_con(2, 0.88, "china satelite"),
+    ]
+
+    ordenados = reordenar_por_entidades(
+        candidatos, {"china", "satelite"}, reconocer=reconocedor_por_texto
+    )
+
+    assert [c.fila for c in ordenados] == [0, 2, 1]
+
+
+def test_dos_rankings_invertidos_empatan_y_manda_el_denso():
+    """Con dos candidatos y los rangos cruzados, RRF da exactamente la misma
+    suma a los dos. El desempate por posicion densa es lo que hace que la
+    corrida sea reproducible en vez de depender del orden del sort."""
+    candidatos = [
+        candidato_con(0, 0.90, "nada que ver"),
+        candidato_con(1, 0.89, "china satelite"),
+    ]
+
+    ordenados = reordenar_por_entidades(
+        candidatos, {"china", "satelite"}, reconocer=reconocedor_por_texto
+    )
+
+    assert [c.fila for c in ordenados] == [0, 1]
+    assert ordenados[0].score == pytest.approx(ordenados[1].score)
+
+
+def test_sin_entidades_en_la_consulta_no_se_reordena():
+    candidatos = [candidato_con(0, 0.9, "uno"), candidato_con(1, 0.8, "dos")]
+
+    assert reordenar_por_entidades(
+        candidatos, set(), reconocer=reconocedor_por_texto
+    ) == candidatos
+
+
+def test_el_coseno_original_se_conserva_en_score_denso():
+    """El score pasa a ser el de la fusión; sin guardar el coseno se pierde de
+    qué se partía."""
+    candidatos = [candidato_con(0, 0.93, "china"), candidato_con(1, 0.88, "otra cosa")]
+
+    ordenados = reordenar_por_entidades(
+        candidatos, {"china"}, reconocer=reconocedor_por_texto
+    )
+
+    assert ordenados[0].score_denso == pytest.approx(0.93)
+    assert ordenados[0].score != pytest.approx(0.93)
+
+
+def test_el_empate_de_solape_se_rompe_por_el_orden_denso():
+    """Sin desempate estable, dos corridas ordenarían distinto (§1.4)."""
+    candidatos = [
+        candidato_con(0, 0.90, "china"),
+        candidato_con(1, 0.85, "china"),
+        candidato_con(2, 0.80, "china"),
+    ]
+
+    ordenados = reordenar_por_entidades(
+        candidatos, {"china"}, reconocer=reconocedor_por_texto
+    )
+
+    assert [c.fila for c in ordenados] == [0, 1, 2]
+
+
+def test_reordenar_no_pierde_ni_anade_candidatos():
+    candidatos = [candidato_con(n, 0.9 - n / 100, f"texto {n}") for n in range(10)]
+
+    ordenados = reordenar_por_entidades(
+        candidatos, {"texto"}, reconocer=reconocedor_por_texto
+    )
+
+    assert sorted(c.fila for c in ordenados) == list(range(10))
+
+
+def test_un_candidato_muy_abajo_con_mucho_solape_remonta_pero_no_al_primero():
+    """El puesto 41 con solape maximo sube 25 puestos y se queda en el 16.
+
+    1/101 + 1/61 = 0,026294 se cuela entre el candidato 14 (0,026491) y el 15
+    (0,026145). Ni de lejos alcanza al puesto 0. Es el limite real de RRF con
+    k=60 sobre listas de 50, y conviene tenerlo escrito antes de atribuirle a la
+    fusion mejoras que no puede dar."""
+    candidatos = [candidato_con(n, 0.9 - n / 100, "nada") for n in range(40)]
+    candidatos.append(candidato_con(40, 0.5, "china satelite"))
+
+    ordenados = reordenar_por_entidades(
+        candidatos, {"china", "satelite"}, reconocer=reconocedor_por_texto
+    )
+
+    posicion = [c.fila for c in ordenados].index(40)
+    assert posicion == 15, "sube del puesto 41 al 16"
+    assert ordenados[0].fila == 0
