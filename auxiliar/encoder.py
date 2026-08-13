@@ -22,6 +22,7 @@ Uso::
 
 from __future__ import annotations
 
+import pathlib
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -253,9 +254,42 @@ def verificar_arquitectura(modelo: str = NOMBRE_MODELO) -> str:
     return tipo
 
 
+@lru_cache(maxsize=8)
+def pooling_declarado(modelo: str = NOMBRE_MODELO) -> str:
+    """El pooling que declara el checkpoint, sin cargar los pesos.
+
+    ``POOLING`` describe a granite; e5 hace *mean* y sentence-transformers lo
+    respeta al cargarlo. Si el reporte copiara la constante, dos índices con
+    pooling distinto saldrían con la misma etiqueta y serían indistinguibles.
+    Ante la duda devuelve la constante: es un dato de auditoría, no puede
+    tumbar una corrida de horas.
+    """
+    try:
+        import json
+
+        from huggingface_hub import hf_hub_download
+
+        ruta = hf_hub_download(modelo, "1_Pooling/config.json")
+        config = json.loads(pathlib.Path(ruta).read_text(encoding="utf-8"))
+    except Exception:
+        return POOLING
+
+    for clave, nombre in (
+        ("pooling_mode_cls_token", "cls"),
+        ("pooling_mode_mean_tokens", "mean"),
+        ("pooling_mode_max_tokens", "max"),
+    ):
+        if config.get(clave):
+            return nombre
+    return POOLING
+
+
 @lru_cache(maxsize=2)
 def cargar_modelo(modelo: str = NOMBRE_MODELO, semilla: int = 0) -> Any:
     """Carga el encoder en modo evaluación, determinista y en float32.
+
+    La caché no es una optimización: sin ella cada llamada sube otro juego de
+    pesos a la GPU y una corrida con varias llamadas se queda sin VRAM.
 
     float32 y no float16: la media precisión varía entre GPU y rompe la
     reproducibilidad que §1.4 exige.

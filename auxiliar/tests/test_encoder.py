@@ -260,3 +260,22 @@ def test_la_ventana_del_modelo_supera_con_holgura_el_tope_del_chunker():
 
     assert CONFIG_POR_DEFECTO.ventana_modelo > CONFIG_CHUNKER.max_tokens
     assert math.isclose(CONFIG_POR_DEFECTO.ventana_modelo, 32768)
+
+
+@pytest.mark.integracion
+def test_el_pooling_declarado_distingue_cls_de_mean():
+    """Regresion: la primera version no importaba pathlib, el except se tragaba
+    el NameError y devolvia 'cls' para todo. El reporte de e5 afirmaba un
+    pooling que el modelo no usa."""
+    from encoder import pooling_declarado
+
+    assert pooling_declarado("ibm-granite/granite-embedding-311m-multilingual-r2") == "cls"
+    assert pooling_declarado("intfloat/multilingual-e5-small") == "mean"
+
+
+def test_el_pooling_declarado_cae_a_la_constante_si_no_puede_leerlo():
+    """El reporte no puede afirmar 'cls' para un modelo que hace mean pooling:
+    dos indices con distinto pooling y la misma etiqueta son indistinguibles."""
+    from encoder import POOLING, pooling_declarado
+
+    assert pooling_declarado("modelo-que-no-existe-en-ninguna-parte") == POOLING
