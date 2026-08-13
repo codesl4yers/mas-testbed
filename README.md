@@ -186,19 +186,3 @@ auxiliar/            todo lo que construye lo anterior y no se entrega
 
 base_documental/     corpus real de ADL (solo lectura, fuera de git)
 ```
-
-**`base_vectorial/` y `chunks/` no están en el repositorio.** Son 953 MiB entre
-los cuatro archivos, muy por encima del límite de 100 MB por archivo de GitHub.
-Quien clone obtiene el código y `resultados.jsonl`, pero necesita esos artefactos
-para ejecutar el generador: se descargan de la Release publicada o se
-reconstruyen con los cuatro comandos del pipeline de arriba.
-
-| Archivo | Tamaño |
-|---|---|
-| `base_vectorial/encoder_<modelo>/index.faiss` | 394 MiB |
-| `base_vectorial/encoder_<modelo>/metadata.jsonl` | 191 MiB |
-| `base_vectorial/grafo/grafo.graphml` | 43 MiB |
-| `chunks/chunks.jsonl` | 325 MiB |
-
-El reranker (`BAAI/bge-reranker-v2-m3`, 2,2 GB) no se versiona ni se descarga a
-mano: lo baja `transformers` la primera vez que se usa `--reranker`.
