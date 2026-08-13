@@ -103,7 +103,7 @@ independientes: cambiar de reranker no obliga a recodificar 134.317 vectores.
 El modelo se carga **una vez** por corrida y se reutiliza en las 50 consultas.
 Cargarlo por consulta convertiría cuatro minutos en horas.
 
-## 6. Cuántos candidatos darle: hay un óptimo, y está en 200
+## 6. Cuántos candidatos darle: 200, pero por el pool, no por la métrica
 
 | k | F1@3 | NDCG@10 binario | recall de documentos en el pool |
 |---|---|---|---|
@@ -111,18 +111,31 @@ Cargarlo por consulta convertiría cuatro minutos en horas.
 | **200** | **0,227** | **0,200** | 0,770 |
 | 500 | 0,222 | 0,188 | 0,859 |
 
-**Más candidatos dejan de ayudar y empiezan a estorbar.** Es contraintuitivo
-—a 500 el pool contiene el 86 % de los documentos relevantes frente al 77 % de
-200— pero el reranker no aprovecha ese recall extra: lo que gana en material
-disponible lo pierde en ruido que tiene que descartar.
+A primera vista hay un óptimo en 200. **La partición del ground truth dice que
+esa lectura no se sostiene:**
 
-Puesto de otro modo, el reranker captura una fracción aproximadamente constante
-del margen que tiene delante —en torno al 11 % del hueco hasta el reranking
-perfecto— y esa fracción no mejora al darle más de donde elegir. Ampliar `k` no
-es la palanca; el cuello es la capacidad de discriminar, no la de recuperar.
+| | k=50 | k=200 | k=500 |
+|---|---|---|---|
+| 25 consultas impares — F1@3 | 0,211 | **0,265** | 0,253 |
+| 25 consultas pares — F1@3 | **0,219** | 0,190 | 0,190 |
 
-k=200 cuesta 10.000 pares (~12 min); k=500, 25.000 (~30 min) para un resultado
-peor.
+**El ganador cambia según la mitad.** Con 50 consultas, una diferencia de 0,012
+está dentro del ruido de muestreo, y los tres valores se probaron contra las
+mismas consultas con las que se reporta: elegir el mejor es seleccionar sobre el
+conjunto de evaluación.
+
+Así que **k=200 no se justifica por su F1@3**. Se justifica por un criterio
+mecánico e independiente del ground truth: **el pool contiene el 77 % de los
+documentos relevantes frente al 55 % con k=50**. Darle al reranker material que
+demostrablemente contiene más respuestas es defendible sin mirar la métrica; que
+además puntúe algo mejor en el agregado es una observación, no la razón.
+
+k=500 sí se descarta con más base: pierde en las dos mitades a la vez y cuesta
+25.000 pares (~30 min) frente a 10.000 (~12 min).
+
+Lo que sí aguanta la partición, y por eso se afirma sin reservas: **el salto del
+reranker sobre el denso** (+46 % de F1@3 en las impares, +21 % en las pares) y
+**el trade-off del contexto** (sube F1@3 y baja NDCG@10 en ambas mitades).
 
 ## 7. El contexto, y por qué se puntúa dos veces
 
