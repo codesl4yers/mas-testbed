@@ -125,7 +125,16 @@ k=200 cuesta 10.000 pares (~12 min); k=500, 25.000 (~30 min) para un resultado
 peor.
 
 ## 7. Lo que queda abierto
-- **La ablación del enriquecimiento de contexto**, que sigue siendo la única
-  pendiente que toca *lo que se indexó*.
-- El reranker está tras `--reranker` y **no se enciende solo**: una corrida sin el
-  flag reproduce exactamente el pipeline denso, que es lo que permite comparar.
+
+- **Darle al reranker el mismo contexto que al encoder.** Hoy ve el texto
+  desnudo del fragmento; el encoder ve `texto_enriquecido`, y la ablación
+  demostró que ese breadcrumb vale un 22 % de F1@3
+  (`enriquecimiento-de-contexto.md`). Apunta en la misma dirección que otro dato:
+  las consultas de más de 20 palabras rinden 0,271 frente a 0,216 las cortas.
+  Está implementado tras `--reranker-con-contexto` y pendiente de medir.
+- **F2 rinde la mitad que F3** (0,157 frente a 0,326). Es un desajuste por
+  fenómeno que ninguna intervención de ordenación va a arreglar, y que nadie ha
+  mirado todavía a nivel de extracción.
+
+El reranker está tras `--reranker` y **no se enciende solo**: una corrida sin el
+flag reproduce exactamente el pipeline denso, que es lo que permite comparar.
