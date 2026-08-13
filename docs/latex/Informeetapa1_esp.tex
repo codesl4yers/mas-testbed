@@ -120,11 +120,11 @@ La \textit{fragmentación por sección} es la más próxima a la intención del 
 
 \subsection{Estrategia adoptada: cascada de tres capas}
 
-La estrategia implementada usa la \textbf{estructura como frontera} y las \textbf{oraciones como átomo}, en una cascada donde cada capa opera dentro de los límites que fija la anterior.
+La estrategia implementada usa la estructura como frontera y las oraciones como átomo, en una cascada donde cada capa opera dentro de los límites que fija la anterior.
 
-\textit{Capa 1 --- Agrupación en secciones.} Se recorren los bloques del documento en orden y se abre sección nueva ante un encabezado de nivel menor o igual al de frontera, un cambio de \textit{breadcrumb} respecto al bloque anterior, o un bloque marcado como atómico. La página \textbf{no} es frontera: en PDF los párrafos fluyen entre páginas y cortar allí partiría ideas por la mitad. Cuando el documento carece de estructura, esta capa produce una sola sección y se vuelve transparente, que es el comportamiento deseable y no un fallo.
+\textit{Capa 1 --- Agrupación en secciones.} Se recorren los bloques del documento en orden y se abre sección nueva ante un encabezado de nivel menor o igual al de frontera, un cambio de \textit{breadcrumb} respecto al bloque anterior, o un bloque marcado como atómico. La página no es frontera: en PDF los párrafos fluyen entre páginas y cortar allí partiría ideas por la mitad. Cuando el documento carece de estructura, esta capa produce una sola sección y se vuelve transparente, que es el comportamiento deseable y no un fallo.
 
-\textit{Capa 2 --- Empaquetado oracional.} Dentro de cada sección se segmenta el texto en oraciones y se empaquetan de forma codiciosa mientras el acumulado no supere el objetivo. El fragmento se cierra cuando la siguiente oración lo llevaría por encima del tope de palabras \textbf{o} del tope de tokens; los dos son simultáneos y manda el que se alcance primero.
+\textit{Capa 2 --- Empaquetado oracional.} Dentro de cada sección se segmenta el texto en oraciones y se empaquetan de forma codiciosa mientras el acumulado no supere el objetivo. El fragmento se cierra cuando la siguiente oración lo llevaría por encima del tope de palabras o del tope de tokens; los dos son simultáneos y manda el que se alcance primero.
 
 \textit{Capa 3 --- Solape.} Cada fragmento a partir del segundo de su sección repite la última oración del anterior. El solape nunca cruza frontera de sección ni de documento, y se omite si haría superar el tope de palabras.
 
@@ -150,9 +150,9 @@ La estrategia implementada usa la \textbf{estructura como frontera} y las \textb
 
 Toda la parametrización reside en una \textit{dataclass} congelada, sin constantes dispersas en el cuerpo del algoritmo, de modo que la configuración exacta sea citable y el barrido experimental pueda variarla sin editar código.
 
-Dos decisiones de la Tabla~\ref{tab2} requieren justificación explícita. \textbf{El tope se fija en 240 y no en 250} porque un fragmento indexado que exceda el límite debe partirse al construir la respuesta, y cada subfragmento resultante ocupa su propio puesto en la lista de diez que evalúa NDCG@10: un chunk de 500 palabras consumiría dos de los diez cupos con pedazos del mismo contenido en lugar de aportar dos evidencias distintas. Mantener el tope por debajo del límite preserva la correspondencia uno a uno entre el identificador de fragmento y el texto reportado.
+Dos decisiones de la Tabla~\ref{tab2} requieren justificación explícita. El tope se fija en 240 y no en 250 porque un fragmento indexado que exceda el límite debe partirse al construir la respuesta, y cada subfragmento resultante ocupa su propio puesto en la lista de diez que evalúa NDCG@10: un chunk de 500 palabras consumiría dos de los diez cupos con pedazos del mismo contenido en lugar de aportar dos evidencias distintas. Mantener el tope por debajo del límite preserva la correspondencia uno a uno entre el identificador de fragmento y el texto reportado.
 
-\textbf{El solape se mantiene en una sola oración} por el mismo argumento: dos fragmentos que comparten la oración relevante compiten por los mismos puestos del top-10, y una ventana generosa gastaría cupos de evaluación en contenido redundante.
+El solape se mantiene en una sola oración por el mismo argumento: dos fragmentos que comparten la oración relevante compiten por los mismos puestos del top-10, y una ventana generosa gastaría cupos de evaluación en contenido redundante.
 
 \subsection{Segmentación oracional: el componente crítico}
 
@@ -160,11 +160,11 @@ Si el segmentador falla, todos los fragmentos afectados violan un requisito obli
 
 El motor es \textbf{pysbd 0.3.4} \cite{b4}, licencia MIT: basado en reglas, determinista y sin descarga de modelos en tiempo de ejecución, condición que preserva la reproducibilidad del generador. Por ese mismo motivo se descartaron \texttt{nltk-punkt}, que descarga un modelo, y los modelos estadísticos de spaCy.
 
-Dos hallazgos de implementación merecen registro. Primero, \textbf{pysbd 0.3.4 no incluye módulo de portugués}, en contra de lo que asumía el diseño de partida; el portugués se segmenta con el módulo español, la lengua tipológicamente más próxima de las disponibles, con su propia lista de abreviaturas. Segundo, pysbd por sí solo es insuficiente: su módulo español parte \textit{La Dra. $|$ Gómez} y \textit{EE.UU. $|$ y la U.S. $|$ Space Force}. Sobre él opera una capa de re-fusión con tres reglas: abreviatura conocida del idioma, sigla con puntos internos o inicial suelta, y fragmento que no termina en puntuación terminal seguido de otro que empieza en minúscula.
+Dos hallazgos de implementación merecen registro. Primero, pysbd 0.3.4 no incluye módulo de portugués, en contra de lo que asumía el diseño de partida; el portugués se segmenta con el módulo español, la lengua tipológicamente más próxima de las disponibles, con su propia lista de abreviaturas. Segundo, pysbd por sí solo es insuficiente: su módulo español parte \textit{La Dra. $|$ Gómez} y \textit{EE.UU. $|$ y la U.S. $|$ Space Force}. Sobre él opera una capa de re-fusión con tres reglas: abreviatura conocida del idioma, sigla con puntos internos o inicial suelta, y fragmento que no termina en puntuación terminal seguido de otro que empieza en minúscula.
 
-La capa es deliberadamente agresiva porque \textbf{el error no es simétrico}: partir una oración viola un requisito obligatorio, mientras que fusionar dos de más solo engorda un fragmento. Las abreviaturas se separan en dos listas por ese motivo. Las \textit{prefijas} (\textit{Dr.}, \textit{Fig.}, \textit{Art.}) exigen un nombre o número detrás y se fusionan siempre. Las \textit{ambiguas} (\textit{etc.}, \textit{Inc.}, \textit{al.}) solo se fusionan cuando lo que sigue empieza en minúscula o dígito, única señal fiable de continuación.
+La capa es deliberadamente agresiva porque el error no es simétrico: partir una oración viola un requisito obligatorio, mientras que fusionar dos de más solo engorda un fragmento. Las abreviaturas se separan en dos listas por ese motivo. Las \textit{prefijas} (\textit{Dr.}, \textit{Fig.}, \textit{Art.}) exigen un nombre o número detrás y se fusionan siempre. Las \textit{ambiguas} (\textit{etc.}, \textit{Inc.}, \textit{al.}) solo se fusionan cuando lo que sigue empieza en minúscula o dígito, única señal fiable de continuación.
 
-El invariante que gobierna el módulo es que la unión de las oraciones segmentadas debe reproducir exactamente el texto normalizado de entrada. Si la re-fusión o el propio pysbd lo rompieran, se devuelve el texto completo como una sola oración: un fragmento más grande de lo deseable es un problema de calidad, pero un texto alterado es un problema de trazabilidad que entregaría al jurado texto que no está en el documento.
+Un invariante gobierna el módulo: la unión de las oraciones segmentadas debe reproducir exactamente el texto normalizado de entrada. Si la re-fusión o el propio pysbd lo rompieran, se devuelve el texto completo como una sola oración: un fragmento más grande de lo deseable es un problema de calidad, pero un texto alterado es un problema de trazabilidad que entregaría al jurado texto que no está en el documento.
 
 La verificación se hace contra un conjunto dorado de \textbf{65 casos etiquetados a mano}, con al menos 21 por idioma, que incluye abreviaturas, decimales, siglas con puntos, citas bibliográficas, listas sin punto final, comillas que envuelven el punto y elipsis. Un caso fallido no se elimina: se documenta con su motivo y se reporta como fallo esperado. Actualmente no hay ninguno.
 
@@ -172,7 +172,7 @@ La verificación se hace contra un conjunto dorado de \textbf{65 casos etiquetad
 
 Los bloques marcados como atómicos (filas de CSV y XLSX, \textit{features} de \textit{tiles} vectoriales, unos 103 archivos del corpus) no se parten ni se fusionan con vecinos de prosa. Cada uno produce exactamente un fragmento.
 
-El fundamento es que una fila de dataset es una unidad de significado completa: el par \textit{columna: valor} recorre todo el registro. Fusionar dos filas produce un vector que no representa fielmente a ninguna de las dos; partir una rompe la correspondencia entre columna y valor.
+Una fila de dataset ya es una unidad de significado completa: el par \textit{columna: valor} recorre todo el registro. Fusionar dos filas produce un vector que no representa fielmente a ninguna de las dos; partir una rompe la correspondencia entre columna y valor.
 
 Se aplican dos excepciones. Por \textit{tamaño}, un bloque atómico que supere el tope se parte en límites oracionales como cualquier otro y se registra la violación. Por \textit{pequeñez}, los registros por debajo del umbral mínimo se agrupan con sus contiguos del mismo documento hasta alcanzar el objetivo, conservando el separador de registro: es agrupación de registros completos, no partición, y ninguna fila queda cortada.
 
@@ -202,7 +202,7 @@ El conteo de tokens se realiza con el tokenizador del encoder seleccionado y no 
 \end{center}
 \end{table}
 
-En prosa latina limpia el factor 1,6 es correcto y hasta generoso. La subestimación se concentra en dos poblaciones: los registros tabulares y geoespaciales, donde códigos, identificadores y coordenadas no comprimen como el lenguaje natural, y el texto sin separación por espacios. El corpus incluye secciones en chino dentro de informes internacionales, y ahí la partición por espacios cuenta un bloque entero como una palabra y el tokenizador produce decenas. El caso extremo medido convierte 192 palabras en 20.082 tokens.
+En prosa latina limpia el factor 1,6 es correcto y hasta generoso. La subestimación se concentra en dos poblaciones: los registros tabulares y geoespaciales, donde códigos, identificadores y coordenadas no comprimen como el lenguaje natural, y el texto sin separación por espacios. El corpus incluye secciones en chino dentro de informes internacionales; ahí la partición por espacios cuenta un bloque entero como una sola palabra mientras el tokenizador produce decenas. El caso extremo medido convierte 192 palabras en 20.082 tokens.
 
 El conteo incluye los tokens especiales, porque el límite del encoder se aplica a la secuencia completa. Granite añade uno solo y no define \textit{cls\_token} ni \textit{sep\_token}: el «CLS pooling» que declara su tarjeta es la primera posición de la secuencia. Asumir el par CLS/SEP de BERT sobreestimaría en un token por fragmento.
 
@@ -212,13 +212,13 @@ Este hallazgo obligó a re-fragmentar el corpus completo. No porque hubiera pér
 
 El control de calidad se hizo sobre la distribución de tamaños del corpus completo, no sobre una muestra. El primer resultado fue metodológico: la mediana global de palabras no es interpretable de forma directa, porque promedia tres poblaciones incomparables: prosa de informes (mediana 192 palabras, dentro del objetivo de diseño), registros de datasets y mapas vectoriales (62--68 palabras, acotados por el propio registro) y encabezados sin cuerpo (mediana 4).
 
-\textbf{Patología A: 13.170 títulos huérfanos.} El 9\,\% del corpus consistía en fragmentos de cuatro palabras de mediana. La causa raíz era que la agrupación abría sección nueva ante todo encabezado de nivel admisible; en la cadena más común de un informe (H2, luego H5, luego el texto) el H2 quedaba solo en su propia sección, y la fusión de huérfanos no podía rescatarlo porque opera dentro de una sección y nunca entre secciones. De los 45.906 encabezados del corpus, 13.516 (29,4\,\%) van seguidos de otro encabezado, y solo 81 son huérfanos legítimos por ser el último bloque de su documento. La corrección: un título solo abre sección si la sección en curso ya tiene cuerpo.
+\textit{Patología A: 13.170 títulos huérfanos.} El 9\,\% del corpus consistía en fragmentos de cuatro palabras de mediana. La causa raíz era que la agrupación abría sección nueva ante todo encabezado de nivel admisible; en la cadena más común de un informe (H2, luego H5, luego el texto) el H2 quedaba solo en su propia sección, y la fusión de huérfanos no podía rescatarlo porque opera dentro de una sección y nunca entre secciones. De los 45.906 encabezados del corpus, 13.516 (29,4\,\%) van seguidos de otro encabezado, y solo 81 son huérfanos legítimos por ser el último bloque de su documento. La corrección: un título solo abre sección si la sección en curso ya tiene cuerpo.
 
-\textbf{Patología B: fragmentos de hasta 8.995 palabras.} Una comilla desbalanceada en una celda de un CSV mal escapado hacía que pysbd interpretara los 64 KB restantes como una única cita: con la comilla, un trozo; sin ella, 556. El fragmentador emitía esa pseudo-oración entera, y hacía bien, porque tiene prohibido cortar dentro de una oración.
+\textit{Patología B: fragmentos de hasta 8.995 palabras.} Una comilla desbalanceada en una celda de un CSV mal escapado hacía que pysbd interpretara los 64 KB restantes como una única cita: con la comilla, un trozo; sin ella, 556. El fragmentador emitía esa pseudo-oración entera, y hacía bien, porque tiene prohibido cortar dentro de una oración.
 
-El conflicto entre los dos requisitos obligatorios se resolvió sin sacrificar ninguno, mediante el criterio de que \textbf{oración y salida del segmentador no son equivalentes}: si dentro del texto hay puntuación terminal seguida de espacio, eso son oraciones reales que el segmentador no supo ver, y cortar por ellas satisface el requisito en lugar de violarlo; si no las hay, no se toca nada. Sobre el caso real produce 564 trozos, ninguno por encima de 250 palabras, y la oración legítima de 400 palabras protegida por las pruebas queda intacta porque carece de fronteras internas.
+El conflicto entre los dos requisitos obligatorios se resolvió sin sacrificar ninguno, mediante el criterio de que oración y salida del segmentador no son equivalentes: si dentro del texto hay puntuación terminal seguida de espacio, eso son oraciones reales que el segmentador no supo ver, y cortar por ellas satisface el requisito en lugar de violarlo; si no las hay, no se toca nada. Sobre el caso real produce 564 trozos, ninguno por encima de 250 palabras, y la oración legítima de 400 palabras protegida por las pruebas queda intacta porque carece de fronteras internas.
 
-\textbf{Patología C: texto de PDF ilegible.} Dos causas distintas donde inicialmente se vio una: letras dibujadas sueltas y fuentes sin tabla \texttt{ToUnicode}, que devuelven marcadores \texttt{(cid:NN)} por carácter. Ninguna la detectaba el criterio previo, basado en densidad de caracteres por página, porque un marcador CID son nueve caracteres por letra y produce densidad altísima. La corrección envía esas páginas a OCR con dos umbrales, más del 30\,\% de marcadores CID o más del 40\,\% de letras latinas sueltas, aplicados \textbf{página a página y no por documento}, y sustituye solo si el reconocimiento aporta más texto útil que el original. Sobre un informe de 456 páginas que mezcla chino legible con etiquetas rotadas de gráficos, de 33 páginas candidatas solo se reemplazan tres, y sus 174.973 caracteres chinos quedan intactos.
+\textit{Patología C: texto de PDF ilegible.} Dos causas distintas donde inicialmente se vio una: letras dibujadas sueltas y fuentes sin tabla \texttt{ToUnicode}, que devuelven marcadores \texttt{(cid:NN)} por carácter. Ninguna la detectaba el criterio previo, basado en densidad de caracteres por página, porque un marcador CID son nueve caracteres por letra y produce densidad altísima. La corrección envía esas páginas a OCR con dos umbrales, más del 30\,\% de marcadores CID o más del 40\,\% de letras latinas sueltas, aplicados página a página y no por documento, y sustituye solo si el reconocimiento aporta más texto útil que el original. Sobre un informe de 456 páginas que mezcla chino legible con etiquetas rotadas de gráficos, de 33 páginas candidatas solo se reemplazan tres, y sus 174.973 caracteres chinos quedan intactos.
 
 \subsection{Resultados de la fragmentación}
 
@@ -242,7 +242,7 @@ Token máximo             & 17.803  & \textbf{3.691} \\
 \end{center}
 \end{table}
 
-El resultado se aparta parcialmente de lo previsto y conviene dejarlo registrado: el tope de tokens sí pasó a ser la restricción activa en los formatos tabulares y geoespaciales, pero la mediana global de palabras \textbf{subió} de 123 a 140 en lugar de bajar. La causa es que dos correcciones viajaron en la misma re-corrida: los registros bibliográficos depurados por la lista blanca cruzan el umbral de agrupación y dejan de salir sueltos, lo que empuja la mediana hacia arriba más de lo que el contador real la empuja hacia abajo. La mediana sigue por debajo del objetivo de diseño de 150--220 palabras, y esa distancia es atribuible a la población tabular, no a la prosa.
+El resultado se aparta parcialmente de lo previsto y conviene dejarlo registrado: el tope de tokens sí pasó a ser la restricción activa en los formatos tabulares y geoespaciales, pero la mediana global de palabras subió de 123 a 140 en lugar de bajar. Ocurre porque dos correcciones viajaron en la misma re-corrida. Los registros bibliográficos depurados por la lista blanca cruzan el umbral de agrupación y dejan de salir sueltos, lo que empuja la mediana hacia arriba más de lo que el contador real la empuja hacia abajo. La mediana sigue por debajo del objetivo de diseño de 150--220 palabras, y esa distancia es atribuible a la población tabular, no a la prosa.
 
 El 1,9\,\% que permanece por encima de 450 tokens corresponde a oraciones indivisibles y registros atómicos; partirlos violaría el requisito de completitud lingüística. Con la ventana de 32.768 tokens del modelo y un máximo observado de 3.691, el índice construido no contiene ni un solo fragmento truncado.
 
@@ -272,9 +272,9 @@ EmbeddingGemma-300m        & Gemma 3   & decoder: descartado \\
 \end{center}
 \end{table}
 
-Que un modelo se distribuya como \textit{embedding model} y produzca vectores no altera su arquitectura: varios de los citados emplean \textit{decoder-only} con \textit{last-token pooling} y así lo declaran sus propias tarjetas de modelo. Emplear cualquiera de ellos constituye riesgo de descalificación, no una zona gris interpretable.
+Que un modelo se distribuya como \textit{embedding model} y produzca vectores no altera su arquitectura: varios de los citados emplean \textit{decoder-only} con \textit{last-token pooling} y así lo declaran sus propias tarjetas de modelo. Emplear cualquiera de ellos es un riesgo de descalificación, no una zona gris interpretable.
 
-La regla operativa derivada es verificar el campo \texttt{architectures} del \texttt{config.json} de todo checkpoint candidato antes de adoptarlo. La verificación no quedó como norma de proceso, sino que se implementó en código: una función lee el tipo de modelo del checkpoint \textbf{antes de cargar los pesos} y lanza excepción si no pertenece a una familia encoder-only conocida. La misma función se aplica al cross-encoder de la Sección~\ref{sec:reranking}.
+La regla operativa derivada es verificar el campo \texttt{architectures} del \texttt{config.json} de todo checkpoint candidato antes de adoptarlo. La verificación no quedó como norma de proceso, sino que se implementó en código: una función lee el tipo de modelo del checkpoint antes de cargar los pesos y lanza excepción si no pertenece a una familia encoder-only conocida. La misma función se aplica al cross-encoder de la Sección~\ref{sec:reranking}.
 
 \subsection{Candidatos evaluados y criterios de selección}
 
@@ -301,7 +301,7 @@ Prefijos   & no & no & consulta & sí \\
 
 Los criterios aplicados, en orden de prioridad, fueron: (1) arquitectura encoder-only verificada en el checkpoint; (2) licencia de uso libre, con preferencia por Apache 2.0, MIT o CC BY, criterio que excluyó a la familia Jina por distribuirse bajo CC-BY-NC; (3) rendimiento en recuperación multilingüe publicado \cite{b5}\cite{b6}; (4) \textit{throughput} medido sobre el hardware real del equipo; (5) verificación de que ningún fragmento se trunca; y (6) prueba de sanidad cruzada sobre pares consulta-fragmento equivalentes en español, inglés y portugués.
 
-\textbf{La longitud de contexto no fue criterio discriminante.} Con fragmentos acotados a 250 palabras (unos 400 tokens), las ventanas de 8.192 y 32.768 tokens permanecen ociosas y no procede pagar tamaño ni latencia por capacidad no utilizada.
+La longitud de contexto no fue criterio discriminante. Con fragmentos acotados a 250 palabras (unos 400 tokens), las ventanas de 8.192 y 32.768 tokens permanecen ociosas y no procede pagar tamaño ni latencia por capacidad no utilizada.
 
 Se seleccionó \texttt{granite-embedding-311m-multilingual-r2} \cite{b2}, construido sobre ModernBERT \cite{b7}. Es el encoder-only con mejor recuperación multilingüe publicada en su clase de tamaño, su licencia Apache 2.0 no presenta ambigüedad, es el más rápido de los candidatos y sus 768 dimensiones ocupan un 25\,\% menos de memoria que las 1024 de las alternativas basadas en XLM-R.
 
@@ -324,7 +324,7 @@ e5-small (384 d)     & 0,159 & 0,126 & 3.088 \\
 \end{center}
 \end{table}
 
-El resultado es un \textbf{empate técnico}: e5-small pierde un 6\,\% de F1@3 y gana un 2\,\% de NDCG@10 con un modelo tres veces menor. La lectura relevante no es cuál gana, sino que \textbf{dos familias de encoder distintas rinden lo mismo}, lo que indica que el modelo de embeddings no es el factor limitante del sistema.
+Sin reranking hay empate técnico: e5-small pierde un 6\,\% de F1@3 y gana un 2\,\% de NDCG@10 con un modelo tres veces menor. Lo informativo del contraste es el empate en sí: dos familias de encoder distintas, con tres veces de diferencia en parámetros, rinden igual. El modelo de embeddings no es el factor limitante del sistema.
 
 e5-small no se adopta pese al ahorro de memoria porque su ventana de 512 tokens deja 3.088 fragmentos (2,3\,\%) truncados, condición que el propio pipeline trata como error de construcción. Adoptarlo obligaría a re-fragmentar el corpus completo para llegar a un empate.
 
@@ -342,11 +342,11 @@ Cuatro modos de fallo característicos de esta capa comparten la propiedad de no
 
 \textit{4) No determinismo numérico.} Modo de evaluación, semilla fijada y \textbf{float32 en lugar de float16}. La media precisión introduce variación entre GPU y rompe la reproducibilidad exigida.
 
-Se añadió una quinta comprobación a raíz del contraste entre encoders: el reporte del índice registra el \textit{pooling} \textbf{leído del checkpoint} y no una constante del código. Granite emplea CLS y e5 emplea \textit{mean}; con una etiqueta fija, dos índices con \textit{pooling} distinto se habrían reportado como idénticos.
+Se añadió una quinta comprobación a raíz del contraste entre encoders: el reporte del índice registra el \textit{pooling} leído del checkpoint y no una constante del código. Granite emplea CLS y e5 emplea \textit{mean}; con una etiqueta fija, dos índices con \textit{pooling} distinto se habrían reportado como idénticos.
 
 \subsection{Enriquecimiento de contexto previo a la codificación}
 
-Lo que entra al encoder no es el texto del fragmento, sino el texto precedido de su contexto documental:
+Al encoder entra el texto del fragmento precedido de su contexto documental:
 
 \begin{center}
 \texttt{\{observatorio\} $\cdot$ \{título\} $\cdot$ \{sección $>$ subsección\}}
@@ -354,7 +354,7 @@ Lo que entra al encoder no es el texto del fragmento, sino el texto precedido de
 
 La motivación es directa: un fragmento de la página 40 de un informe que dice «el crecimiento fue del 12\,\%» no es recuperable, porque no contiene ninguna de las palabras por las que alguien lo buscaría. El chunking destruye ese contexto por construcción.
 
-Tres propiedades delimitan la técnica. \textbf{Es legal} porque no interviene ningún modelo: es la concatenación de tres campos de metadata ya presentes. La variante popular de esta idea es el \textit{contextual retrieval}, donde un LLM redacta un párrafo de contexto por chunk; esa sí emplearía un decoder y se descarta por ello. \textbf{Se aplica sobre el vector y no sobre el dato reportado}: el texto enriquecido no se serializa a la metadata, de modo que lo que se reporta al jurado es el contenido original. \textbf{Su coste se descuenta del presupuesto de empaquetado} antes de llenar el fragmento.
+Tres propiedades delimitan la técnica. Es legal porque no interviene ningún modelo: es la concatenación de tres campos de metadata ya presentes. La variante popular de esta idea es el \textit{contextual retrieval}, donde un LLM redacta un párrafo de contexto por chunk; esa sí emplearía un decoder y se descarta por ello. Se aplica sobre el vector y no sobre el dato reportado: el texto enriquecido no se serializa a la metadata, de modo que lo que se reporta al jurado es el contenido original. Su coste se descuenta del presupuesto de empaquetado antes de llenar el fragmento.
 
 \begin{table}[htbp]
 \caption{Cobertura y coste del prefijo de contexto}
@@ -374,7 +374,7 @@ p95 & 30 palabras / 35 tokens \\
 \end{center}
 \end{table}
 
-El riesgo asumido era la \textbf{dilución}: unos 14 tokens de metadata idéntica repetidos en los fragmentos de un mismo informe acercan entre sí a todos esos vectores. Esa hipótesis se sometió a ablación, reindexando el corpus completo con el texto desnudo:
+El riesgo asumido era la dilución: unos 14 tokens de metadata idéntica repetidos en los fragmentos de un mismo informe acercan entre sí a todos esos vectores. Esa hipótesis se sometió a ablación, reindexando el corpus completo con el texto desnudo:
 
 \begin{table}[htbp]
 \caption{Ablación del enriquecimiento de contexto}
@@ -391,13 +391,13 @@ El riesgo asumido era la \textbf{dilución}: unos 14 tokens de metadata idéntic
 \end{center}
 \end{table}
 
-El prefijo aporta un \textbf{22\,\% relativo de F1@3} y deja NDCG@10 inalterado. El reparto es coherente con su naturaleza: el \textit{breadcrumb} indica de qué documento procede el fragmento, que es lo que mide F1@3, y no altera la discriminación \textit{entre fragmentos} del mismo documento, que es lo que mide NDCG@10. La decisión deja de ser provisional.
+El prefijo aporta un \textbf{22\,\% relativo de F1@3} y deja NDCG@10 inalterado. Ese reparto encaja con lo que el prefijo aporta. El \textit{breadcrumb} indica de qué documento procede el fragmento, que es lo que mide F1@3, y no altera la discriminación \textit{entre fragmentos} del mismo documento, que es lo que mide NDCG@10. La decisión deja de ser provisional.
 
 \subsection{Ejecución: memoria de atención y reutilización}
 
 ModernBERT materializa máscaras de atención de forma $(\text{lote}, 1, L, L)$ en float32, dos de ellas (global y \textit{sliding window}), donde $L$ es la longitud del texto más largo del lote. El coste no lo fija el número de textos sino el cuadrado del más largo multiplicado por el lote completo. Se imponen dos topes simultáneos y gobierna el segundo: tamaño de lote (4 por defecto) y presupuesto de atención de 128 M elementos sobre $\text{lote} \times L^2$.
 
-Una consecuencia contraintuitiva, medida en una GPU de 6 GB: \textbf{con poca memoria de vídeo el lote pequeño es más rápido}, 26,2 fragmentos/s con lote 2 frente a 9,6 con lote 32. Lo que se paga es el \textit{padding} al texto más largo del lote.
+Una consecuencia contraintuitiva, medida en una GPU de 6 GB: con poca memoria de vídeo el lote pequeño es más rápido, 26,2 fragmentos/s con lote 2 frente a 9,6 con lote 32. Lo que se paga es el \textit{padding} al texto más largo del lote.
 
 El corpus incluye el mismo dataset en dos formatos, con las mismas 8.866 filas. Cada archivo conserva su fila en el índice, porque omitir una garantiza perder ese acierto, pero el pase del encoder no se repite: \textbf{12.132 vectores reutilizados, el 9\,\% del índice}.
 
@@ -417,24 +417,24 @@ El artefacto ocupa 394 MB de índice y 200 MB de metadata. La verificación del 
 
 \texttt{IndexFlat} realiza búsqueda exhaustiva. Se descartaron las familias aproximadas (\texttt{IndexIVFFlat}, \texttt{IndexHNSWFlat}, cuantización producto) por tres razones concurrentes.
 
-\textbf{Determinismo.} Los índices IVF requieren entrenamiento con $k$-means sobre una muestra, que es estocástico; HNSW construye un grafo cuya topología depende del orden de inserción. Ambos comprometen la reproducibilidad byte a byte. \texttt{IndexFlatIP} no tiene fase de entrenamiento ni fuente alguna de aleatoriedad.
+\textit{Determinismo.} Los índices IVF requieren entrenamiento con $k$-means sobre una muestra, que es estocástico; HNSW construye un grafo cuya topología depende del orden de inserción. Ambos comprometen la reproducibilidad byte a byte. \texttt{IndexFlatIP} no tiene fase de entrenamiento ni fuente alguna de aleatoriedad.
 
-\textbf{Ausencia de pérdida de \textit{recall}.} Un índice aproximado introduce, por definición, la posibilidad de no devolver el vecino más próximo. La búsqueda exacta elimina esa clase de error por completo.
+\textit{Ausencia de pérdida de \textit{recall}.} Un índice aproximado introduce, por definición, la posibilidad de no devolver el vecino más próximo. La búsqueda exacta elimina esa clase de error por completo.
 
-\textbf{El presupuesto computacional no lo justifica.} Medido sobre el índice construido, las 50 consultas a $k=200$ se resuelven en \textbf{208 ms} en total, unos 4 ms por consulta. Un índice aproximado cambiaría \textit{recall} por una latencia que no supone problema. La compresión y la partición del espacio empiezan a rendir varios órdenes de magnitud por encima de este volumen.
+\textit{El presupuesto computacional no lo justifica.} Medido sobre el índice construido, las 50 consultas a $k=200$ se resuelven en \textbf{208 ms} en total, unos 4 ms por consulta. Un índice aproximado cambiaría \textit{recall} por una latencia que no supone problema. La compresión y la partición del espacio empiezan a rendir varios órdenes de magnitud por encima de este volumen.
 
 \subsection{El orden como contrato}
 
-La fila $i$ del índice FAISS es la línea $i$ del archivo de metadata. No existe ningún otro mecanismo que relacione un vector con su documento de origen, lo que impone tres reglas: los lotes se emiten en el orden de entrada sin excepción; los fragmentos se leen completos a memoria antes de comenzar; y al responder se verifica que el número de vectores coincida con el número de líneas de metadata, deteniendo la ejecución si no es así, puesto que todo lo que se emitiera a continuación sería metadata de otro fragmento y con apariencia verosímil.
+La fila $i$ del índice FAISS es la línea $i$ del archivo de metadata. No existe ningún otro mecanismo que relacione un vector con su documento de origen, lo que impone tres reglas: los lotes se emiten en el orden de entrada sin excepción; los fragmentos se leen completos a memoria antes de comenzar; y al responder se verifica que el número de vectores coincida con el número de líneas de metadata, y la ejecución se detiene si no coinciden. Todo lo que se emitiera a continuación sería metadata de otro fragmento, con apariencia perfectamente verosímil.
 
 Para responder no se carga la metadata en memoria: se indexan los desplazamientos en bytes de cada línea y se lee únicamente lo que el índice devuelve.
 
 \subsection{Reranking con cross-encoder}
 \label{sec:reranking}
 
-La recuperación densa sitúa los documentos correctos en el conjunto de candidatos pero no en la cabeza del ranking. Sobre el conjunto interno de evaluación, el \textit{recall} de documentos relevantes decae de 0,553 entre los 50 primeros candidatos a 0,127 entre los 3 primeros, y solo 5 de las 50 consultas carecen por completo de documento relevante en el pool. El diagnóstico es que el margen disponible estaba en la ordenación y no en la recuperación.
+La recuperación densa sitúa los documentos correctos en el conjunto de candidatos pero no en la cabeza del ranking. Sobre el conjunto interno de evaluación, el \textit{recall} de documentos relevantes decae de 0,553 entre los 50 primeros candidatos a 0,127 entre los 3 primeros, y solo 5 de las 50 consultas carecen por completo de documento relevante en el pool. El margen disponible estaba, entonces, en la ordenación y no en la recuperación.
 
-Sobre los candidatos opera \texttt{BAAI/bge-reranker-v2-m3}, un cross-encoder XLM-RoBERTa bajo licencia Apache 2.0 y, por tanto, \textbf{encoder-only}: se verifica con la misma función que el encoder, antes de descargar los pesos. La diferencia estructural con el bi-encoder es que consulta y fragmento entran juntos al modelo y la relevancia se calcula con atención cruzada, en lugar de comparar dos vectores calculados por separado. El precio es que no se puede precalcular, razón por la cual se aplica únicamente a los candidatos que FAISS ya filtró.
+Sobre los candidatos opera \texttt{BAAI/bge-reranker-v2-m3}, un cross-encoder XLM-RoBERTa bajo licencia Apache 2.0 y, por tanto, \textbf{encoder-only}: se verifica con la misma función que el encoder, antes de descargar los pesos. La diferencia estructural con el bi-encoder es que consulta y fragmento entran juntos al modelo y la relevancia se calcula con atención cruzada, en lugar de comparar dos vectores calculados por separado. A cambio no se puede precalcular, y de ahí que solo se aplique a los candidatos que FAISS ya filtró.
 
 % ---------------------------------------------------------------------------
 % FIGURA 2 --- ESPACIO RESERVADO
@@ -472,10 +472,10 @@ $\rightarrow$ top-3 documentos \textbar{} top-10 fragmentos.}}
 \end{figure}
 
 \subsubsection{Posición en el flujo}
-El reranking se aplica \textbf{antes de la agregación a documento}, no después. Situarlo detrás anula su efecto sobre F1@3, porque el top-3 se construiría entonces sobre el orden denso; el síntoma es un F1@3 idéntico al de la línea base mientras NDCG@10 mejora, combinación que no puede ser cierta a la vez. El caso está cubierto por una prueba de regresión específica. Coherentemente, el \textit{score} emitido pasa a ser el del reranker y el coseno original viaja en un campo aparte: sin esa sustitución, la agregación reordenaría de nuevo por coseno y desharía el trabajo en silencio.
+El reranking se aplica antes de la agregación a documento, no después. Situarlo detrás anula su efecto sobre F1@3, porque el top-3 se construiría entonces sobre el orden denso; el síntoma es un F1@3 idéntico al de la línea base mientras NDCG@10 mejora, combinación que no puede ser cierta a la vez. El caso está cubierto por una prueba de regresión específica. Coherentemente, el \textit{score} emitido pasa a ser el del reranker y el coseno original viaja en un campo aparte: sin esa sustitución, la agregación reordenaría de nuevo por coseno y desharía el trabajo en silencio.
 
 \subsubsection{Doble pasada}
-El cross-encoder recibe, además del texto del fragmento, el mismo \textit{breadcrumb} que se antepone al codificar. El efecto es partido y sistemático:
+El cross-encoder recibe, además del texto del fragmento, el mismo \textit{breadcrumb} que se antepone al codificar. Lo que se observa es un efecto partido, y sistemático en ambas mitades del conjunto:
 
 \begin{table}[htbp]
 \caption{Efecto del contexto en la entrada del reranker}
@@ -494,22 +494,22 @@ texto desnudo & 0,227 & \textbf{0,200} \\
 
 El contexto beneficia a la métrica de documento y perjudica a la de fragmento, y ambas mitades son la misma propiedad: el \textit{breadcrumb} identifica el documento pero es idéntico para todos los fragmentos de una sección, de modo que los homogeneiza entre sí. Es el mismo efecto que la ablación de la Tabla~\ref{tab10} y que el hecho, también medido, de que las consultas de más de 20 palabras rindan 0,271 frente a 0,216 las cortas.
 
-En consecuencia el reranker \textbf{puntúa dos veces} y cada vista del entregable se ordena con la pasada que le corresponde, según la Figura~\ref{fig:pipeline}. No se ajusta ningún parámetro contra el conjunto de evaluación: se emplea en cada ranking la señal que le corresponde por construcción.
+El reranker puntúa por eso dos veces y cada vista del entregable se ordena con la pasada que le corresponde, según la Figura~\ref{fig:pipeline}. No se ajusta ningún parámetro contra el conjunto de evaluación: se emplea en cada ranking la señal que le corresponde por construcción.
 
 \subsubsection{Número de candidatos}
-Se emplea $k=200$. La justificación es el \textit{recall} del pool, que contiene el 77\,\% de los documentos relevantes frente al 55\,\% con $k=50$, y \textbf{no} su puntuación, porque al partir el conjunto de evaluación en dos mitades el ganador cambia: $k=200$ en una y $k=50$ en la otra. Una diferencia de 0,012 sobre 50 consultas no es distinguible del ruido de muestreo. Sí se descarta $k=500$, que pierde en ambas mitades.
+Se emplea $k=200$. La justificación es el \textit{recall} del pool, que contiene el 77\,\% de los documentos relevantes frente al 55\,\% con $k=50$, y no su puntuación, porque al partir el conjunto de evaluación en dos mitades el ganador cambia: $k=200$ en una y $k=50$ en la otra. Una diferencia de 0,012 sobre 50 consultas no es distinguible del ruido de muestreo. Sí se descarta $k=500$, que pierde en ambas mitades.
 
 \subsection{De fragmentos a documentos}
 
 El entregable exige documentos, mientras que el índice devuelve fragmentos. La agregación aplica cuatro reglas.
 
-\textbf{El score de un documento es el de su mejor fragmento, no la suma.} Se contrastaron empíricamente cinco variantes de agregación (suma y media de los 2, 3 y 5 mejores fragmentos por documento) y todas degradan el resultado respecto al máximo.
+\textit{El score de un documento es el de su mejor fragmento, no la suma.} Se contrastaron empíricamente cinco variantes de agregación (suma y media de los 2, 3 y 5 mejores fragmentos por documento) y todas degradan el resultado respecto al máximo.
 
-\textbf{Los empates se rompen por identificador de documento.} No es cosmético: dos documentos con idéntico score deben salir siempre en el mismo orden o la ejecución deja de ser reproducible.
+\textit{Los empates se rompen por identificador de documento.} No es cosmético: dos documentos con idéntico score deben salir siempre en el mismo orden o la ejecución deja de ser reproducible.
 
-\textbf{El descarte de texto repetido opera dentro de un documento, nunca entre documentos.} Un dataset presente dos veces con vectores idénticos perdería, al deduplicar entre documentos, el único vector con el que uno de los dos podía alcanzar el top-3. Sobre la ejecución de 50 consultas se descartan 21 fragmentos.
+\textit{El descarte de texto repetido opera dentro de un documento, nunca entre documentos.} Un dataset presente dos veces con vectores idénticos perdería, al deduplicar entre documentos, el único vector con el que uno de los dos podía alcanzar el top-3. Sobre la ejecución de 50 consultas se descartan 21 fragmentos.
 
-\textbf{El post-filtro por idioma está implementado y desactivado.} Las consultas vienen en español y el grueso del corpus está en inglés: filtrar a español no afina la respuesta, la vacía.
+\textit{El post-filtro por idioma está implementado y desactivado.} Las consultas vienen en español y el grueso del corpus está en inglés: filtrar a español no afina la respuesta, la vacía.
 
 Respecto a la entrada, se acepta el PDF de consultas tal cual, un JSONL o un texto con una consulta por línea. El identificador de consulta se lee del origen y no se genera; un identificador duplicado detiene la ejecución.
 
@@ -535,7 +535,7 @@ Recuperación densa                 & 0,169 & 0,123 \\
 \end{center}
 \end{table}
 
-El reranking eleva F1@3 un 50\,\% y NDCG@10 un 63\,\% respecto a la recuperación densa. El \textbf{máximo alcanzable de F1@3 es 0,799 y no 1,0} porque 28 de las 50 consultas del conjunto interno marcan cinco documentos relevantes distintos y 20 marcan cuatro, mientras que el entregable admite tres; el valor obtenido representa el 31,7\,\% de ese techo.
+El reranking eleva F1@3 un 50\,\% y NDCG@10 un 63\,\% respecto a la recuperación densa. El máximo alcanzable de F1@3 es 0,799 y no 1,0 porque 28 de las 50 consultas del conjunto interno marcan cinco documentos relevantes distintos y 20 marcan cuatro, mientras que el entregable admite tres; el valor obtenido representa el 31,7\,\% de ese techo.
 
 La robustez se verificó particionando el conjunto de evaluación en dos mitades: el salto del reranker se mantiene en ambas (+46\,\% y +21\,\% de F1@3) y el compromiso del contexto también (sube F1@3 y baja NDCG@10 en las dos).
 
@@ -565,13 +565,13 @@ Corrección por longitud de documento & $-0{,}009$ a $-0{,}071$ \\
 \end{center}
 \end{table}
 
-El patrón es consistente y orienta el trabajo futuro: \textbf{las intervenciones sobre la representación del texto no mueven las métricas; las que actúan sobre la ordenación sí}. La corrección por longitud merece nota aparte. La hipótesis era mecánicamente sólida: el máximo de $n$ muestras crece con $n$, y los documentos de un fenómeno tienen 166 fragmentos de mediana frente a 55 de otro. Penalizarla, sin embargo, degrada el resultado en todas sus formas: la extensión de estos documentos correlaciona con contener la respuesta.
+El patrón es consistente y orienta el trabajo futuro: las intervenciones sobre la representación del texto no mueven las métricas; las que actúan sobre la ordenación sí. La corrección por longitud merece nota aparte. La hipótesis era mecánicamente sólida: el máximo de $n$ muestras crece con $n$, y los documentos de un fenómeno tienen 166 fragmentos de mediana frente a 55 de otro. Penalizarla, sin embargo, degrada el resultado en todas sus formas: la extensión de estos documentos correlaciona con contener la respuesta.
 
 \subsection{Análisis de fallos}
 
 El desglose por fenómeno revela un desajuste que ninguna intervención de ordenación corrige: el fenómeno de vigilancia espacial obtiene 0,157 de F1@3 frente a 0,326 del de dinámicas territoriales, \textbf{pese a tener el mejor \textit{recall} de pool de los tres} (0,691 frente a 0,437 y 0,550).
 
-La inspección manual de los pares consulta-fragmento de las seis consultas que no aciertan ningún documento muestra un patrón único: \textbf{el sistema devuelve definiciones cuando la pregunta pide hechos}. Una consulta sobre incidentes de \textit{spoofing} recibe la definición de \textit{spoofing}; una sobre qué capacidades constituyen la mayor amenaza recibe un texto sobre sus consecuencias. Los fragmentos definicionales comparten prácticamente todo el vocabulario con la pregunta sin responderla, y el corpus de ese fenómeno es especialmente rico en material explicativo.
+La inspección manual de los pares consulta-fragmento de las seis consultas que no aciertan ningún documento muestra un patrón único: el sistema devuelve definiciones cuando la pregunta pide hechos. Una consulta sobre incidentes de \textit{spoofing} recibe la definición de \textit{spoofing}; una sobre qué capacidades constituyen la mayor amenaza recibe un texto sobre sus consecuencias. Los fragmentos definicionales comparten prácticamente todo el vocabulario con la pregunta sin responderla, y el corpus de ese fenómeno es especialmente rico en material explicativo.
 
 Distinguir definición de hecho excede lo que un cross-encoder genérico resuelve, y las dos salidas conocidas, afinar el reranker sobre el corpus o reescribir las consultas con un modelo generativo, quedan fuera por calendario la primera y por prohibición explícita la segunda.
 
@@ -605,7 +605,7 @@ Cada nodo y cada arista conservan identificadores de fragmento y de documento, l
 
 Deben señalarse tres limitaciones que condicionan su interpretación. No hay tratamiento de negación ni modalidad: una arista indica co-mención en contexto verbal, no aserción factual verificada, y el propio corpus contiene casos donde la relación extraída procede de un texto que afirma lo contrario. La dirección refleja el orden de aparición y no el rol sintáctico. Y la relación genérica de co-ocurrencia domina el conjunto, por lo que resulta útil como señal de asociación y no como afirmación.
 
-Se evaluó además emplear el grafo en la recuperación, por dos vías: expandir la consulta con las variantes multilingües de sus entidades, y reordenar los candidatos por solape de entidades mediante fusión RRF. Ambas se implementaron, se midieron y \textbf{se dejaron desactivadas} porque degradan F1@3 (Tabla~\ref{tab13}). El resultado tiene lectura propia: el gazetteer reconoce entidad en 40 de las 50 consultas y resuelve correctamente el salto entre idiomas, de modo que la hipótesis de que la brecha lingüística fuera la causa del rendimiento queda descartada.
+Se evaluó además emplear el grafo en la recuperación, por dos vías: expandir la consulta con las variantes multilingües de sus entidades, y reordenar los candidatos por solape de entidades mediante fusión RRF. Ambas se implementaron, se midieron y se dejaron desactivadas porque degradan F1@3 (Tabla~\ref{tab13}). El resultado tiene lectura propia: el gazetteer reconoce entidad en 40 de las 50 consultas y resuelve correctamente el salto entre idiomas, de modo que la hipótesis de que la brecha lingüística fuera la causa del rendimiento queda descartada.
 
 \section{Verificación, reproducibilidad y limitaciones}
 \label{sec:limitaciones}
@@ -637,11 +637,11 @@ Se implementó una comprobación de piso independiente del resto del pipeline, q
 
 Quedan tres limitaciones abiertas.
 
-\textbf{El conjunto de evaluación es interno y está sesgado.} Las métricas reportadas se calculan contra un \textit{ground truth} propio de 50 consultas con cinco fragmentos relevantes cada una. Tres propiedades acotan su validez. Primera, \textbf{no es exhaustivo}: cubre 234 de los 134.317 fragmentos (0,17\,\%) y 134 de los 1.818 documentos (7,4\,\%), de modo que un acierto legítimo fuera de esa lista se contabiliza como fallo. Segunda, \textbf{se construyó sobre un pool BM25}, es decir, con una tecnología léxica distinta de la que se evalúa; el 16\,\% de sus fragmentos no aparece ni entre los 5.000 primeros de la recuperación densa. Tercera, y en consecuencia, \textbf{el sesgo no solo afecta al número sino a las decisiones} tomadas maximizando contra él. Acotar esa incertidumbre requiere revisión humana ciega de los documentos recuperados que el conjunto no marca, trabajo que no se ha realizado.
+\textit{El conjunto de evaluación es interno y está sesgado.} Las métricas reportadas se calculan contra un \textit{ground truth} propio de 50 consultas con cinco fragmentos relevantes cada una. Tres propiedades acotan su validez. Primera, no es exhaustivo: cubre 234 de los 134.317 fragmentos (0,17\,\%) y 134 de los 1.818 documentos (7,4\,\%), de modo que un acierto legítimo fuera de esa lista se contabiliza como fallo. Segunda, se construyó sobre un pool BM25, es decir, con una tecnología léxica distinta de la que se evalúa; el 16\,\% de sus fragmentos no aparece ni entre los 5.000 primeros de la recuperación densa. Tercera, y en consecuencia, el sesgo no solo afecta al número sino a las decisiones tomadas maximizando contra él. Acotar esa incertidumbre requiere revisión humana ciega de los documentos recuperados que el conjunto no marca, trabajo que no se ha realizado.
 
-\textbf{Persiste una brecha de ordenación que el reranking no cierra.} Con un reordenamiento perfecto sobre el mismo pool de candidatos, F1@3 alcanzaría 0,586; el sistema obtiene 0,253. El análisis de fallos sitúa la causa en la incapacidad de distinguir texto definicional de texto factual, y no en la recuperación.
+\textit{Persiste una brecha de ordenación que el reranking no cierra.} Con un reordenamiento perfecto sobre el mismo pool de candidatos, F1@3 alcanzaría 0,586; el sistema obtiene 0,253. El análisis de fallos sitúa la causa en la incapacidad de distinguir texto definicional de texto factual, y no en la recuperación.
 
-\textbf{El tope de 5.000 filas por archivo tabular no está medido.} Afecta a 7 de los 30 archivos tabulares. Se mantiene porque un dataset de decenas de miles de filas produce vectores casi idénticos que ahogan el índice, y porque truncar es reversible mientras que silenciar no lo es. Ninguna de las 250 referencias del conjunto de evaluación cae en un archivo truncado.
+\textit{El tope de 5.000 filas por archivo tabular no está medido.} Afecta a 7 de los 30 archivos tabulares. Se mantiene porque un dataset de decenas de miles de filas produce vectores casi idénticos que ahogan el índice, y porque truncar es reversible mientras que silenciar no lo es. Ninguna de las 250 referencias del conjunto de evaluación cae en un archivo truncado.
 
 \begin{thebibliography}{00}
 \bibitem{b1} Comisión Colombiana del Espacio y Agencia de Desarrollo Local, ``Enunciado oficial CODEFEST AD ASTRA 2026 --- Etapa 1,'' documento técnico del certamen, 2026.
