@@ -103,11 +103,28 @@ independientes: cambiar de reranker no obliga a recodificar 134.317 vectores.
 El modelo se carga **una vez** por corrida y se reutiliza en las 50 consultas.
 Cargarlo por consulta convertiría cuatro minutos en horas.
 
-## 6. Lo que queda abierto
+## 6. Cuántos candidatos darle: hay un óptimo, y está en 200
 
-- **Subir `--k`.** El recall@50 de documentos es 0,553; con 200 candidatos sería
-  mayor y el reranker tendría más material del que tirar. Cuesta 4× el tiempo
-  (10.000 pares) y es la vía más directa que queda.
+| k | F1@3 | NDCG@10 binario | recall de documentos en el pool |
+|---|---|---|---|
+| 50 | 0,215 | 0,188 | 0,553 |
+| **200** | **0,227** | **0,200** | 0,770 |
+| 500 | 0,222 | 0,188 | 0,859 |
+
+**Más candidatos dejan de ayudar y empiezan a estorbar.** Es contraintuitivo
+—a 500 el pool contiene el 86 % de los documentos relevantes frente al 77 % de
+200— pero el reranker no aprovecha ese recall extra: lo que gana en material
+disponible lo pierde en ruido que tiene que descartar.
+
+Puesto de otro modo, el reranker captura una fracción aproximadamente constante
+del margen que tiene delante —en torno al 11 % del hueco hasta el reranking
+perfecto— y esa fracción no mejora al darle más de donde elegir. Ampliar `k` no
+es la palanca; el cuello es la capacidad de discriminar, no la de recuperar.
+
+k=200 cuesta 10.000 pares (~12 min); k=500, 25.000 (~30 min) para un resultado
+peor.
+
+## 7. Lo que queda abierto
 - **La ablación del enriquecimiento de contexto**, que sigue siendo la única
   pendiente que toca *lo que se indexó*.
 - El reranker está tras `--reranker` y **no se enciende solo**: una corrida sin el
