@@ -18,6 +18,7 @@ from generador import (  # noqa: E402
     expandir_consulta,
     reordenar_con_reranker,
     reordenar_por_entidades,
+    texto_para_reranker,
 )
 from test_generador import (  # noqa: E402,F401
     CONFIG_PRUEBA,
@@ -343,3 +344,35 @@ def test_el_reordenamiento_llega_al_top_de_documentos(indice_de_cuatro, tmp_path
     # Con fusion, el score del documento es el RRF de su mejor fragmento y el
     # coseno viaja aparte. Si saliera del orden denso, score_denso seria None.
     assert documentos[0]["score_denso"] is not None
+
+
+# --- contexto para el reranker ---------------------------------------------------
+
+
+def candidato_con_meta(fila, score, texto, fuente=None, seccion=None):
+    meta = {"doc_id": f"D{fila}", "texto": texto}
+    if fuente:
+        meta["fuente"] = fuente
+    if seccion:
+        meta["seccion"] = seccion
+    return Candidato(fila=fila, score=score, metadata=meta)
+
+
+def test_el_par_del_reranker_lleva_el_texto_desnudo_por_defecto():
+    c = candidato_con_meta(0, 0.9, "el texto", fuente="informe.pdf", seccion=["Cap 1"])
+
+    assert texto_para_reranker(c, con_contexto=False) == "el texto"
+
+
+def test_con_contexto_el_par_lleva_fuente_y_seccion():
+    """El encoder si ve el breadcrumb (texto_enriquecido) y la ablacion mostro
+    que le ayuda; el reranker no lo veia."""
+    c = candidato_con_meta(0, 0.9, "el texto", fuente="informe.pdf", seccion=["Cap 1", "1.2"])
+
+    assert texto_para_reranker(c, con_contexto=True) == "informe.pdf · Cap 1 › 1.2 | el texto"
+
+
+def test_sin_metadatos_de_contexto_no_se_inventa_prefijo():
+    c = candidato_con_meta(0, 0.9, "el texto")
+
+    assert texto_para_reranker(c, con_contexto=True) == "el texto"

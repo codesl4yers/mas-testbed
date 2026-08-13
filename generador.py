@@ -414,6 +414,7 @@ def responder_consultas(
     expandir: bool = False,
     reordenar: bool = False,
     reranker: bool = False,
+    reranker_con_contexto: bool = False,
     volcar_candidatos: Path | None = None,
 ) -> ReporteConsultas:
     """Responde las consultas contra el índice de ``indice`` y escribe ``salida``.
@@ -500,7 +501,9 @@ def responder_consultas(
             # documento primero, el top-3 saldría del orden denso y el flag no
             # tendría ningún efecto visible sobre F1@3.
             if puntuar_reranker is not None:
-                candidatos = reordenar_con_reranker(candidatos, consulta.texto, puntuar_reranker)
+                candidatos = reordenar_con_reranker(
+                    candidatos, consulta.texto, puntuar_reranker, reranker_con_contexto
+                )
                 n_reranqueadas += 1
 
             if reordenar:
@@ -672,10 +675,30 @@ def deduplicar_por_texto(candidatos: list[Candidato]) -> tuple[list[Candidato], 
     return unicos, len(candidatos) - len(unicos)
 
 
+def texto_para_reranker(candidato: Candidato, con_contexto: bool = False) -> str:
+    """El lado del par que ve el cross-encoder.
+
+    Sin contexto es el texto desnudo. Con contexto se le antepone fuente y
+    breadcrumb, que es lo que el encoder sí ve —``texto_enriquecido``— y que la
+    ablación demostró que le ayuda a situar el fragmento en su documento.
+    """
+    texto = str(candidato.metadata.get("texto", ""))
+    if not con_contexto:
+        return texto
+
+    fuente = candidato.metadata.get("fuente")
+    seccion = candidato.metadata.get("seccion") or []
+    partes = [p for p in ([fuente] if fuente else []) if p]
+    if seccion:
+        partes.append(" › ".join(str(s) for s in seccion))
+    return f"{' · '.join(partes)} | {texto}" if partes else texto
+
+
 def reordenar_con_reranker(
     candidatos: list[Candidato],
     consulta: str,
     puntuar: Callable[[str, list[str]], list[float]],
+    con_contexto: bool = False,
 ) -> list[Candidato]:
     """Reordena el top-k con un cross-encoder, que puntúa el par entero.
 
@@ -689,7 +712,7 @@ def reordenar_con_reranker(
     if not candidatos:
         return []
 
-    scores = puntuar(consulta, [str(c.metadata.get("texto", "")) for c in candidatos])
+    scores = puntuar(consulta, [texto_para_reranker(c, con_contexto) for c in candidatos])
 
     orden = sorted(range(len(candidatos)), key=lambda i: (-scores[i], i))
     return [
@@ -1056,6 +1079,11 @@ def _construir_parser() -> argparse.ArgumentParser:
         help="reordena el top-k con el cross-encoder bge-reranker-v2-m3 (§4.2: encoder-only)",
     )
     parser.add_argument(
+        "--reranker-con-contexto",
+        action="store_true",
+        help="el reranker ve fuente y breadcrumb ademas del texto del fragmento",
+    )
+    parser.add_argument(
         "--reordenar-entidades",
         action="store_true",
         help="funde el orden denso con el solape de entidades por RRF",
@@ -1206,6 +1234,7 @@ def _responder(
         expandir=args.expandir_consulta,
         reordenar=args.reordenar_entidades,
         reranker=args.reranker,
+        reranker_con_contexto=args.reranker_con_contexto,
         volcar_candidatos=args.volcar_candidatos,
     )
 
