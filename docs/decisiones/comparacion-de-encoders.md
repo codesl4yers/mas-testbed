@@ -40,6 +40,18 @@ ninguno de los dos:
 pierde un 17 % del graduado. Ninguna diferencia es lo bastante grande, sobre 50
 consultas, para llamarla mejora en ninguna dirección.
 
+**Con reranker, el empate se rompe a favor de granite:**
+
+| | F1@3 | NDCG@10 binario |
+|---|---|---|
+| **granite-311m + reranker** | **0,227** | **0,200** |
+| e5-small + reranker | 0,195 | 0,193 |
+
+Es la comparación que de verdad importa, porque el reranker está encendido en la
+entrega. Un mismo cross-encoder aprovecha mejor un pool construido con vectores
+de 768 dimensiones y sin truncamiento que uno de 384 con el 2,3 % de los
+fragmentos cortados.
+
 ## 4. Lo que eso dice del problema
 
 Es el resultado más informativo de la tanda, precisamente por ser un empate:
