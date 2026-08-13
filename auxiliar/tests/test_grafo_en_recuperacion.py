@@ -6,11 +6,24 @@ expresiones regulares al importarse, y atar la suite a las 229 entidades reales
 la rompería cada vez que el componente bonus crezca.
 """
 
+import json
 from dataclasses import dataclass
 
 import pytest
 
-from generador import Candidato, expandir_consulta, reordenar_por_entidades
+from generador import (  # noqa: E402
+    Candidato,
+    Consulta,
+    responder_consultas,
+    expandir_consulta,
+    reordenar_con_reranker,
+    reordenar_por_entidades,
+)
+from test_generador import (  # noqa: E402,F401
+    CONFIG_PRUEBA,
+    codificador,
+    indice_de_cuatro,
+)
 
 
 @dataclass(frozen=True)
@@ -238,3 +251,95 @@ def test_un_candidato_muy_abajo_con_mucho_solape_remonta_pero_no_al_primero():
     posicion = [c.fila for c in ordenados].index(40)
     assert posicion == 15, "sube del puesto 41 al 16"
     assert ordenados[0].fila == 0
+
+
+# --- cross-encoder ---------------------------------------------------------------
+
+
+def puntuador_por_palabra(clave):
+    """Puntúa cada texto por cuántas veces aparece `clave`. Determinista."""
+
+    def puntuar(consulta, textos):
+        return [float(t.count(clave)) for t in textos]
+
+    return puntuar
+
+
+def test_el_reranker_reordena_por_su_propia_puntuacion():
+    """Es lo que el denso no hace: el peor por coseno puede ser el mejor par."""
+    candidatos = [
+        candidato_con(0, 0.95, "nada"),
+        candidato_con(1, 0.60, "china china china"),
+    ]
+
+    ordenados = reordenar_con_reranker(
+        candidatos, "sobre china", puntuar=puntuador_por_palabra("china")
+    )
+
+    assert [c.fila for c in ordenados] == [1, 0]
+    assert ordenados[0].score == pytest.approx(3.0)
+
+
+def test_el_reranker_guarda_el_coseno_en_score_denso():
+    candidatos = [candidato_con(0, 0.95, "nada"), candidato_con(1, 0.60, "china")]
+
+    ordenados = reordenar_con_reranker(
+        candidatos, "sobre china", puntuar=puntuador_por_palabra("china")
+    )
+
+    assert ordenados[0].score_denso == pytest.approx(0.60)
+    assert ordenados[1].score_denso == pytest.approx(0.95)
+
+
+def test_el_reranker_desempata_por_el_orden_denso():
+    """Todos con la misma puntuación: manda quien venía delante (§1.4)."""
+    candidatos = [candidato_con(n, 0.9 - n / 100, "china") for n in range(4)]
+
+    ordenados = reordenar_con_reranker(
+        candidatos, "china", puntuar=puntuador_por_palabra("china")
+    )
+
+    assert [c.fila for c in ordenados] == [0, 1, 2, 3]
+
+
+def test_el_reranker_no_pierde_ni_anade_candidatos():
+    candidatos = [candidato_con(n, 0.9 - n / 100, f"texto china {n}") for n in range(10)]
+
+    ordenados = reordenar_con_reranker(
+        candidatos, "china", puntuar=puntuador_por_palabra("china")
+    )
+
+    assert sorted(c.fila for c in ordenados) == list(range(10))
+
+
+def test_sin_candidatos_el_reranker_no_llama_al_modelo():
+    """Cargar 2,2 GB para puntuar una lista vacía."""
+    llamadas = []
+
+    def puntuar(consulta, textos):
+        llamadas.append(textos)
+        return []
+
+    assert reordenar_con_reranker([], "china", puntuar=puntuar) == []
+    assert llamadas == []
+
+
+def test_el_reordenamiento_llega_al_top_de_documentos(indice_de_cuatro, tmp_path):
+    """Regresion: agregar_por_documento corria ANTES del reordenamiento, asi que
+    documentos[] salia del orden denso y los flags no movian el F1@3 ni un
+    decimal. El sintoma era un F1 identico al de la base con cualquier flag."""
+    destino = tmp_path / "r.jsonl"
+
+    responder_consultas(
+        indice_de_cuatro,
+        [Consulta("q001", "China")],
+        destino,
+        CONFIG_PRUEBA,
+        codificar=codificador(),
+        reordenar=True,
+    )
+
+    documentos = json.loads(destino.read_text(encoding="utf-8").splitlines()[0])["documentos"]
+    # Con fusion, el score del documento es el RRF de su mejor fragmento y el
+    # coseno viaja aparte. Si saliera del orden denso, score_denso seria None.
+    assert documentos[0]["score_denso"] is not None

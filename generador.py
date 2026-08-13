@@ -387,6 +387,7 @@ class ReporteConsultas:
     consultas_sin_fragmentos_completos: list[str] = field(default_factory=list)
     n_consultas_expandidas: int = 0
     n_reordenadas: int = 0
+    n_reranqueadas: int = 0
 
 
 def responder_consultas(
@@ -401,6 +402,7 @@ def responder_consultas(
     idioma: str | None = None,
     expandir: bool = False,
     reordenar: bool = False,
+    reranker: bool = False,
 ) -> ReporteConsultas:
     """Responde las consultas contra el índice de ``indice`` y escribe ``salida``.
 
@@ -456,6 +458,13 @@ def responder_consultas(
     incompletas: list[str] = []
     fragmentos_cortos: list[str] = []
     n_reordenadas = 0
+    n_reranqueadas = 0
+
+    puntuar_reranker = None
+    if reranker:
+        from reranker import puntuador
+
+        puntuar_reranker = puntuador()
     lineas: list[str] = []
 
     with ruta_metadata.open("rb") as archivo:
@@ -474,15 +483,22 @@ def responder_consultas(
             candidatos, repetidos = deduplicar_por_texto(candidatos)
             descartados += repetidos
 
-            documentos = agregar_por_documento(candidatos, top)
-            if len(documentos) < top:
-                incompletas.append(consulta.id)
+            # Los reordenamientos van antes de las dos vistas: si se agregara a
+            # documento primero, el top-3 saldría del orden denso y el flag no
+            # tendría ningún efecto visible sobre F1@3.
+            if puntuar_reranker is not None:
+                candidatos = reordenar_con_reranker(candidatos, consulta.texto, puntuar_reranker)
+                n_reranqueadas += 1
 
             if reordenar:
                 entidades = {e.nombre for e in _reconocer(consulta.texto)}
                 if entidades:
                     candidatos = reordenar_por_entidades(candidatos, entidades)
                     n_reordenadas += 1
+
+            documentos = agregar_por_documento(candidatos, top)
+            if len(documentos) < top:
+                incompletas.append(consulta.id)
 
             fragmentos = mejores_fragmentos(candidatos, top_fragmentos)
             if len(fragmentos) < top_fragmentos:
@@ -513,6 +529,7 @@ def responder_consultas(
         consultas_sin_fragmentos_completos=fragmentos_cortos,
         n_consultas_expandidas=n_expandidas,
         n_reordenadas=n_reordenadas,
+        n_reranqueadas=n_reranqueadas,
     )
 
 
@@ -611,6 +628,41 @@ def deduplicar_por_texto(candidatos: list[Candidato]) -> tuple[list[Candidato], 
         vistos.add(clave)
         unicos.append(candidato)
     return unicos, len(candidatos) - len(unicos)
+
+
+def reordenar_con_reranker(
+    candidatos: list[Candidato],
+    consulta: str,
+    puntuar: Callable[[str, list[str]], list[float]],
+) -> list[Candidato]:
+    """Reordena el top-k con un cross-encoder, que puntúa el par entero.
+
+    El score pasa a ser el del reranker y el coseno se guarda en ``score_denso``:
+    sin sustituirlo, ``agregar_por_documento`` volvería a ordenar por coseno y
+    desharía el reordenamiento.
+
+    Los empates se rompen por la posición densa, que es lo que mantiene la
+    corrida reproducible (§1.4).
+    """
+    if not candidatos:
+        return []
+
+    scores = puntuar(consulta, [str(c.metadata.get("texto", "")) for c in candidatos])
+
+    orden = sorted(range(len(candidatos)), key=lambda i: (-scores[i], i))
+    return [
+        Candidato(
+            fila=candidatos[i].fila,
+            score=scores[i],
+            metadata=candidatos[i].metadata,
+            score_denso=(
+                candidatos[i].score
+                if candidatos[i].score_denso is None
+                else candidatos[i].score_denso
+            ),
+        )
+        for i in orden
+    ]
 
 
 def reordenar_por_entidades(
@@ -957,6 +1009,11 @@ def _construir_parser() -> argparse.ArgumentParser:
         help="anade a la consulta las variantes multilingues de sus entidades",
     )
     parser.add_argument(
+        "--reranker",
+        action="store_true",
+        help="reordena el top-k con el cross-encoder bge-reranker-v2-m3 (§4.2: encoder-only)",
+    )
+    parser.add_argument(
         "--reordenar-entidades",
         action="store_true",
         help="funde el orden denso con el solape de entidades por RRF",
@@ -1066,6 +1123,7 @@ def _responder(
         idioma=args.idioma,
         expandir=args.expandir_consulta,
         reordenar=args.reordenar_entidades,
+        reranker=args.reranker,
     )
 
     print(f"{reporte.n_consultas} consultas respondidas en {destino}")

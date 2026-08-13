@@ -1,9 +1,16 @@
 # Decisión — El grafo de conocimiento en la recuperación
 
 CODEFEST Ad Astra 2026 · Etapa 1 · 12 ago 2026
-Estado: **implementado, medido y apagado**. Las dos piezas existen tras su flag y
-ninguna se queda encendida: una empeora y la otra no mejora lo suficiente para
-defenderla.
+Estado: **implementado, medido y apagado**. Las dos piezas existen tras su flag
+y ninguna se queda encendida: las dos empeoran el F1@3.
+
+> **Corrección del 12 ago, misma tarde.** Las primeras cifras de este documento
+> se midieron con un fallo de orden: `agregar_por_documento` corría **antes** de
+> los reordenamientos, así que `documentos[]` salía siempre del orden denso y
+> ningún flag podía mover el F1@3. De ahí salió la conclusión —equivocada— de
+> que «el reordenamiento no cambia el top-3 porque RRF es conservador». No era
+> RRF: era el bug. Las cifras de abajo son las de después del arreglo, que está
+> cubierto por `test_el_reordenamiento_llega_al_top_de_documentos`.
 
 ---
 
@@ -36,13 +43,17 @@ Cuatro corridas sobre el mismo índice, medidas con `auxiliar/scripts/evaluar.py
 |---|---|---|---|
 | **base** | **0,169** | **0,123** | **0,114** |
 | expansión | 0,144 | 0,109 | 0,105 |
-| reordenamiento | 0,169 | 0,125 | 0,117 |
-| ambas | 0,144 | 0,105 | 0,099 |
+| reordenamiento por entidades | 0,164 | 0,125 | 0,117 |
+| expansión + reordenamiento | 0,144 | 0,105 | 0,099 |
 
 **La expansión empeora todo**: −15 % relativo en F1@3 y −11 % en NDCG@10. **El
-reordenamiento gana 0,002** en NDCG@10 y deja F1@3 exactamente igual.
+reordenamiento por entidades pierde F1@3** (0,169 → 0,164) para ganar 0,002 de
+NDCG@10, que es ruido.
 
 Los dos flags quedan implementados, probados y **apagados por defecto**.
+
+Para lo que sí funcionó sobre este mismo hueco —un cross-encoder, +27 % de F1@3
+y +53 % de NDCG@10— ver `reranking-con-cross-encoder.md`.
 
 ## 3. Por qué la expansión hace daño
 
@@ -62,9 +73,9 @@ una mezcla de la pregunta y un glosario.
 
 ## 4. Por qué el reordenamiento apenas mueve nada
 
-**El top-3 no cambia en ninguna de las 50 consultas.** Por eso F1@3 sale idéntico
-al de la base, hasta el último decimal. El top-10 sí se mueve —cambia de orden en
-28 de 50 y de contenido en 27—, y de ahí sale el +0,002 de NDCG@10.
+El top-10 se mueve —cambia de orden en 28 de 50 consultas y de contenido en 27—
+y de ahí sale el +0,002 de NDCG@10. El top-3 se mueve lo justo para perder cinco
+milésimas de F1@3.
 
 La causa es aritmética, y conviene tenerla escrita:
 
@@ -82,9 +93,11 @@ RRF es conservador por diseño, y esa es su virtud cuando se fusionan dos sistem
 comparables. Aquí fusiona un ranking denso de 50 candidatos con un conteo de
 entidades que empata muchísimo, y el resultado es que el denso manda.
 
-**+0,002 sobre 50 consultas no es una mejora, es ruido.** Encender el flag por ese
-número sería atribuirle a la fusión un efecto que no se puede distinguir del
-azar.
+**+0,002 en NDCG@10 a cambio de −0,005 en F1@3 no es una mejora.** Y el problema
+de fondo no es la constante: es que un conteo de entidades compartidas no
+distingue relevancia. Dos fragmentos que mencionan «China» y «satélite» empatan,
+responda uno la pregunta y el otro no. Esa distinción necesita leer el par entero,
+que es justo lo que hace el cross-encoder.
 
 ## 5. Qué se conserva
 
@@ -124,5 +137,5 @@ Lo que queda por descartar, en orden de coste:
    toca *lo que se indexó*, y ninguna de las dos de aquí lo hace.
 2. **La configuración de fragmentación**: el barrido está escrito y nunca se
    arbitró con métricas porque no había con qué.
-3. **Un cross-encoder** (bge-reranker-v2-m3), que sí puede reordenar con criterio
-   semántico en vez de por conteo de términos.
+3. ~~**Un cross-encoder**~~ — hecho el mismo día, y es lo que ha funcionado:
+   `reranking-con-cross-encoder.md`.

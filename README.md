@@ -6,14 +6,17 @@ Son tres capas encadenadas, cada una con su CLI y su artefacto:
 **extracción** (cada archivo → un `Documento` normalizado), **fragmentación**
 (cada documento → fragmentos de ≤250 palabras que nunca parten una oración) e
 **indexación y recuperación** (fragmentos → `index.faiss` → `resultados.jsonl`).
-No hay reranking ni modelos generativos en ninguna parte: §4.2 del enunciado
-prohíbe las arquitecturas decoder en indexación y recuperación.
+Sobre el top-50 de FAISS entra un cross-encoder que reordena antes de recortar.
+No hay modelos generativos en ninguna parte: §4.2 del enunciado prohíbe las
+arquitecturas decoder en indexación y recuperación, y tanto el encoder como el
+reranker son encoder-only, comprobado en código antes de cargar los pesos.
 
 ## Ficha técnica
 
 | | |
 |---|---|
 | **Encoder** | `ibm-granite/granite-embedding-311m-multilingual-r2` |
+| **Reranker** | `BAAI/bge-reranker-v2-m3` (XLM-RoBERTa, encoder-only, Apache 2.0) |
 | | ModernBERT, encoder-only, 768 dims, ventana 32.768, pooling CLS, Apache 2.0 |
 | **Índice** | FAISS `IndexFlatIP`, vectores normalizados (producto interno = coseno) |
 | **Corpus** | 1826 documentos · 592.008 bloques · 119,4 M caracteres |
@@ -21,9 +24,9 @@ prohíbe las arquitecturas decoder en indexación y recuperación.
 | **Vectores** | 134.317 × 768 · `index.faiss` 412 MB · `metadata.jsonl` 200 MB |
 | **Entregable** | `resultados.jsonl`: 50 consultas × top-3 documentos + top-10 fragmentos |
 | **Cobertura** | 1818 de 1826 documentos con vectores (los 8 huecos son conocidos y legítimos) |
-| **Métricas del reto** | **F1@3** = 0,169 de 0,799 alcanzable · **NDCG@10** = 0,123 |
+| **Métricas del reto** | **F1@3** = 0,215 de 0,799 alcanzable · **NDCG@10** = 0,188 |
 | **Ground truth interno** | 50 consultas etiquetadas a mano × 5 fragmentos (`auxiliar/ground/`) |
-| **Pruebas** | 740, `python -m pytest` |
+| **Pruebas** | 746, `python -m pytest` |
 
 Las dos métricas están medidas contra el ground truth interno del equipo. **El techo de F1@3 sobre ese conjunto es 0,7989**, no 1,0:
 casi todas sus consultas marcan 4 o 5 documentos relevantes y el entregable solo
@@ -137,6 +140,7 @@ fragmento se trunca, sale con código 1 y no escribe resultados.
 | `--k` | Fragmentos que se piden a FAISS antes de agregar a documento (50). |
 | `--top` | Documentos por consulta (3). |
 | `--top-fragmentos` | Fragmentos por consulta, para NDCG@10 (10). `0` los apaga. |
+| `--reranker` | Reordena el top-k con el cross-encoder. **+27 % de F1@3 y +53 % de NDCG@10**; es la corrida de entrega. |
 | `--expandir-consulta` | Añade a la consulta las variantes multilingües de sus entidades. **Apagado: medido, empeora.** |
 | `--reordenar-entidades` | Funde el orden denso con el solape de entidades por RRF. **Apagado: +0,002 en NDCG, ruido.** |
 | `--idioma` | Post-filtro por idioma (§8.7). Apagado por defecto. |
@@ -175,7 +179,7 @@ auxiliar/            todo lo que construye lo anterior y no se entrega
   indice.py          lectura del índice maestro de ADL (solo lee)
   extractores/       pdf, json_, tabular, imagen, pbf, texto + comun y ocr
   scripts/           verificación, evaluación, barrido y ensamblado
-  tests/             740 pruebas       fixtures/  corpus sintético
+  tests/             746 pruebas       fixtures/  corpus sintético
   ground/            ground truth interno: 50 consultas + metodología
 
 base_documental/     corpus real de ADL (solo lectura, fuera de git)
