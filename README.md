@@ -70,8 +70,13 @@ python generador.py --entrada chunks --salida base_vectorial/encoder_granite-emb
 # 4. responder
 python generador.py --indice base_vectorial/encoder_granite-embedding-311m-multilingual-r2 \
     --consultas base_documental/Extracto_Preguntas_50_v2.pdf \
-    --resultados resultados.jsonl
+    --resultados resultados.jsonl \
+    --reranker --k 200 --reranker-con-contexto
 ```
+
+Los tres flags del paso 4 **no son opcionales para reproducir el entregable**:
+sin ellos la corrida sale en F1@3 0,169 en vez de 0,253. Tarda unos 24 minutos,
+porque el reranker puntúa 20.000 pares.
 
 
 ### 1. Extraer — `orquestador.py`
