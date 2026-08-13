@@ -207,3 +207,31 @@ hipótesis razonable —sin probar— es de dominio: el reranker puede discrimin
 peor sobre terminología de vigilancia espacial que sobre la de crimen organizado
 o política de IA. Comprobarlo pasa por revisar a mano una muestra de pares de F2,
 no por otra corrida.
+
+## 10. Qué falla cuando falla: definiciones en vez de hechos
+
+Las seis consultas de F2 que no aciertan ni un documento (`q018`, `q020`, `q025`,
+`q028`, `q029`, `q030`) comparten un patrón que se ve leyendo los pares:
+
+| consulta | lo que pide | lo que el ground truth marca | lo que el sistema devuelve |
+|---|---|---|---|
+| q018 | qué capacidades contraespaciales son la mayor amenaza | la enumeración de las cuatro categorías | un texto sobre las consecuencias del uso generalizado |
+| q020 | qué incidentes de *spoofing* han comprometido servicios | el caso de aerolíneas perdiendo GPS en Oriente Medio | la **definición** de *jamming* y *spoofing* |
+
+**El sistema devuelve definiciones cuando la pregunta pide hechos concretos.** Es
+el fallo clásico del emparejamiento por similitud: un fragmento que define
+*spoofing* comparte prácticamente todo el vocabulario con una pregunta sobre
+incidentes de *spoofing*, y sin embargo no la responde. El cross-encoder mejora
+sobre el bi-encoder porque lee el par entero, pero sigue sin distinguir
+*definir X* de *narrar un caso de X*.
+
+Explica también por qué F2 es el peor fenómeno teniendo el mejor recall del pool:
+el corpus de vigilancia espacial está lleno de material explicativo —informes de
+amenazas que empiezan definiendo cada categoría— y esos fragmentos ganan
+sistemáticamente a los que cuentan el incidente.
+
+**No es accionable con las piezas disponibles.** Distinguir definición de hecho
+pide o un reranker afinado sobre este corpus —entrenamiento, que §4.2 no prohíbe
+pero el calendario sí— o consultas reescritas por un generativo, que §4.2 sí
+prohíbe. Queda documentado como el límite donde se para esta línea de trabajo, y
+como el primer sitio donde mirar si el proyecto continúa.
