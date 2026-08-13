@@ -415,6 +415,7 @@ def responder_consultas(
     reordenar: bool = False,
     reranker: bool = False,
     reranker_con_contexto: bool = False,
+    puntuar_reranker: Callable[[str, list[str]], list[float]] | None = None,
     volcar_candidatos: Path | None = None,
 ) -> ReporteConsultas:
     """Responde las consultas contra el índice de ``indice`` y escribe ``salida``.
@@ -474,8 +475,7 @@ def responder_consultas(
     n_reranqueadas = 0
     volcados: list[dict[str, Any]] = []
 
-    puntuar_reranker = None
-    if reranker:
+    if reranker and puntuar_reranker is None:
         from reranker import puntuador
 
         puntuar_reranker = puntuador()
@@ -500,17 +500,31 @@ def responder_consultas(
             # Los reordenamientos van antes de las dos vistas: si se agregara a
             # documento primero, el top-3 saldría del orden denso y el flag no
             # tendría ningún efecto visible sobre F1@3.
-            if puntuar_reranker is not None:
-                candidatos = reordenar_con_reranker(
-                    candidatos, consulta.texto, puntuar_reranker, reranker_con_contexto
-                )
-                n_reranqueadas += 1
-
             if reordenar:
                 entidades = {e.nombre for e in _reconocer(consulta.texto)}
                 if entidades:
                     candidatos = reordenar_por_entidades(candidatos, entidades)
                     n_reordenadas += 1
+
+            para_documentos = para_fragmentos = candidatos
+            if puntuar_reranker is not None:
+                n_reranqueadas += 1
+                if reranker_con_contexto:
+                    # El breadcrumb sitúa el fragmento en su documento —sube
+                    # F1@3— pero es idéntico para toda una sección y homogeneiza
+                    # los fragmentos entre sí, que es lo que mide NDCG@10. Cada
+                    # vista se ordena con la pasada que le conviene.
+                    para_documentos = reordenar_con_reranker(
+                        candidatos, consulta.texto, puntuar_reranker, True
+                    )
+                    para_fragmentos = reordenar_con_reranker(
+                        candidatos, consulta.texto, puntuar_reranker, False
+                    )
+                else:
+                    para_documentos = para_fragmentos = reordenar_con_reranker(
+                        candidatos, consulta.texto, puntuar_reranker, False
+                    )
+                candidatos = para_documentos
 
             if volcar_candidatos is not None:
                 volcados.append(
@@ -532,11 +546,11 @@ def responder_consultas(
                     }
                 )
 
-            documentos = agregar_por_documento(candidatos, top)
+            documentos = agregar_por_documento(para_documentos, top)
             if len(documentos) < top:
                 incompletas.append(consulta.id)
 
-            fragmentos = mejores_fragmentos(candidatos, top_fragmentos)
+            fragmentos = mejores_fragmentos(para_fragmentos, top_fragmentos)
             if len(fragmentos) < top_fragmentos:
                 fragmentos_cortos.append(consulta.id)
 

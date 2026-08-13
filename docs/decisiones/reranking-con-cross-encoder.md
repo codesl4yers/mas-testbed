@@ -124,17 +124,86 @@ es la palanca; el cuello es la capacidad de discriminar, no la de recuperar.
 k=200 cuesta 10.000 pares (~12 min); k=500, 25.000 (~30 min) para un resultado
 peor.
 
-## 7. Lo que queda abierto
+## 7. El contexto, y por qué se puntúa dos veces
 
-- **Darle al reranker el mismo contexto que al encoder.** Hoy ve el texto
-  desnudo del fragmento; el encoder ve `texto_enriquecido`, y la ablación
-  demostró que ese breadcrumb vale un 22 % de F1@3
-  (`enriquecimiento-de-contexto.md`). Apunta en la misma dirección que otro dato:
-  las consultas de más de 20 palabras rinden 0,271 frente a 0,216 las cortas.
-  Está implementado tras `--reranker-con-contexto` y pendiente de medir.
-- **F2 rinde la mitad que F3** (0,157 frente a 0,326). Es un desajuste por
-  fenómeno que ninguna intervención de ordenación va a arreglar, y que nadie ha
-  mirado todavía a nivel de extracción.
+El reranker veía el fragmento **desnudo**, mientras que el encoder ve
+`texto_enriquecido`. Darle el mismo breadcrumb produjo un resultado partido:
+
+| pasada del reranker | F1@3 | NDCG@10 |
+|---|---|---|
+| texto desnudo | 0,227 | **0,200** |
+| con `fuente · sección \| texto` | **0,253** | 0,184 |
+
+**El contexto ayuda al documento y estorba al fragmento**, y las dos mitades son
+la misma propiedad vista desde dos sitios: el breadcrumb dice *de qué documento*
+es el fragmento —que es lo que mide F1@3— pero es **idéntico para todos los
+fragmentos de una sección**, así que los homogeneiza entre sí, que es justo lo
+que mide NDCG@10.
+
+Es la misma dinámica que la ablación del enriquecimiento (+22 % de F1@3, NDCG
+sin tocar) y que el hecho de que las consultas largas rindan mejor que las
+cortas (0,271 frente a 0,216). Tres observaciones independientes del mismo
+efecto.
+
+Por eso, con `--reranker-con-contexto` **se puntúa dos veces** y cada vista se
+ordena con la pasada que le conviene: `documentos[]` con contexto,
+`fragmentos[]` sin él. No es afinar contra el ground truth —no hay ningún
+parámetro ajustado— sino usar en cada ranking la señal que le corresponde por
+construcción.
+
+Cuesta el doble de GPU: 20.000 pares en vez de 10.000, ~24 min.
+
+## 8. Lo que queda abierto
+
+**F2 rinde la mitad que F3** (0,157 frente a 0,326). Es un desajuste por fenómeno
+que ninguna intervención de ordenación va a arreglar, y que nadie ha mirado
+todavía a nivel de extracción o de fragmentación.
 
 El reranker está tras `--reranker` y **no se enciende solo**: una corrida sin el
 flag reproduce exactamente el pipeline denso, que es lo que permite comparar.
+
+## 9. Dos hipótesis sobre F2 que la medición tumbó
+
+F2 rinde 0,157 de F1@3 frente a 0,326 de F3. Se probaron dos explicaciones y
+ninguna se sostiene.
+
+**No es que no se recupere.** Al contrario: F2 tiene el **mejor** recall del pool
+de los tres fenómenos.
+
+| fenómeno de la consulta | recall de documentos en el pool | F1@3 |
+|---|---|---|
+| F1 | 0,437 | 0,182 |
+| **F2** | **0,691** | **0,157** |
+| F3 | 0,550 | 0,326 |
+
+Los documentos correctos de F2 están en el pool más que los de nadie, y aun así
+no llegan al top-3. Es un problema de ordenación, no de recuperación.
+
+**Y no es el sesgo por longitud.** Los documentos relevantes de F2 son mucho más
+largos que los de F3 —166 fragmentos de mediana frente a 55, con máximos de
+1023— y la correlación con el acierto es inversa y perfecta: a más fragmentos por
+documento, peor F1@3. La sospecha era mecánica: el score de un documento es el de
+su **mejor** fragmento, y el máximo de *n* muestras crece con *n*, así que un
+documento de mil fragmentos tiene mil oportunidades de rozar la consulta por
+azar.
+
+Se probaron cuatro correcciones sobre los candidatos ya volcados, sin gastar GPU:
+
+| corrección del score por longitud | F1@3 |
+|---|---|
+| **ninguna (actual)** | **0,227** |
+| `s − ln(1+ln n)` | 0,218 |
+| `s / ln(e+n)` | 0,217 |
+| `s − √(ln n)` | 0,192 |
+| `s − ln n` | 0,156 |
+
+**Todas empeoran, y cuanto más agresivas, peor.** La lectura es que los
+documentos largos de este corpus no ganan por azar: son informes de fondo, y su
+extensión correlaciona con que efectivamente contengan la respuesta. Penalizarla
+quita señal, no ruido.
+
+Queda sin explicar por qué F2 ordena peor teniendo mejor pool. La siguiente
+hipótesis razonable —sin probar— es de dominio: el reranker puede discriminar
+peor sobre terminología de vigilancia espacial que sobre la de crimen organizado
+o política de IA. Comprobarlo pasa por revisar a mano una muestra de pares de F2,
+no por otra corrida.

@@ -24,9 +24,9 @@ reranker son encoder-only, comprobado en código antes de cargar los pesos.
 | **Vectores** | 134.317 × 768 · `index.faiss` 412 MB · `metadata.jsonl` 200 MB |
 | **Entregable** | `resultados.jsonl`: 50 consultas × top-3 documentos + top-10 fragmentos |
 | **Cobertura** | 1818 de 1826 documentos con vectores (los 8 huecos son conocidos y legítimos) |
-| **Métricas del reto** | **F1@3** = 0,215 de 0,799 alcanzable · **NDCG@10** = 0,188 |
+| **Métricas del reto** | **F1@3** = 0,253 de 0,799 alcanzable · **NDCG@10** = 0,200 |
 | **Ground truth interno** | 50 consultas etiquetadas a mano × 5 fragmentos (`auxiliar/ground/`) |
-| **Pruebas** | 746, `python -m pytest` |
+| **Pruebas** | 759, `python -m pytest` |
 
 Las dos métricas están medidas contra el ground truth interno del equipo. **El techo de F1@3 sobre ese conjunto es 0,7989**, no 1,0:
 casi todas sus consultas marcan 4 o 5 documentos relevantes y el entregable solo
@@ -140,7 +140,8 @@ fragmento se trunca, sale con código 1 y no escribe resultados.
 | `--k` | Fragmentos que se piden a FAISS antes de agregar a documento (50). |
 | `--top` | Documentos por consulta (3). |
 | `--top-fragmentos` | Fragmentos por consulta, para NDCG@10 (10). `0` los apaga. |
-| `--reranker` | Reordena el top-k con el cross-encoder. **+27 % de F1@3 y +53 % de NDCG@10**; es la corrida de entrega. |
+| `--reranker` | Reordena el top-k con el cross-encoder. **+50 % de F1@3 y +63 % de NDCG@10**; es la corrida de entrega. |
+| `--reranker-con-contexto` | El reranker puntúa dos veces: con breadcrumb para el top-3 de documentos, sin él para el top-10 de fragmentos. |
 | `--expandir-consulta` | Añade a la consulta las variantes multilingües de sus entidades. **Apagado: medido, empeora.** |
 | `--reordenar-entidades` | Funde el orden denso con el solape de entidades por RRF. **Apagado: +0,002 en NDCG, ruido.** |
 | `--idioma` | Post-filtro por idioma (§8.7). Apagado por defecto. |
@@ -179,7 +180,7 @@ auxiliar/            todo lo que construye lo anterior y no se entrega
   indice.py          lectura del índice maestro de ADL (solo lee)
   extractores/       pdf, json_, tabular, imagen, pbf, texto + comun y ocr
   scripts/           verificación, evaluación, barrido y ensamblado
-  tests/             746 pruebas       fixtures/  corpus sintético
+  tests/             759 pruebas       fixtures/  corpus sintético
   ground/            ground truth interno: 50 consultas + metodología
 
 base_documental/     corpus real de ADL (solo lectura, fuera de git)

@@ -376,3 +376,34 @@ def test_sin_metadatos_de_contexto_no_se_inventa_prefijo():
     c = candidato_con_meta(0, 0.9, "el texto")
 
     assert texto_para_reranker(c, con_contexto=True) == "el texto"
+
+
+def test_con_contexto_documentos_y_fragmentos_usan_ordenes_distintos(
+    indice_de_cuatro, tmp_path
+):
+    """El breadcrumb identifica el documento y por eso sube F1@3, pero es
+    identico para toda una seccion y homogeneiza los fragmentos entre si, lo que
+    hunde NDCG@10. Medido: 0,253/0,184 con contexto frente a 0,227/0,200 sin el.
+    Cada vista usa la pasada que le conviene."""
+    destino = tmp_path / "r.jsonl"
+    vistos = []
+
+    def puntuar(consulta, textos):
+        vistos.append(list(textos))
+        # el que lleva contexto gana, para que los dos ordenes difieran
+        return [float(len(t)) for t in textos]
+
+    responder_consultas(
+        indice_de_cuatro,
+        [Consulta("q001", "alfa")],
+        destino,
+        CONFIG_PRUEBA,
+        codificar=codificador(),
+        reranker_con_contexto=True,
+        puntuar_reranker=puntuar,
+    )
+
+    assert len(vistos) == 2, "una pasada con contexto y otra sin el"
+    con_ctx, sin_ctx = vistos
+    assert any(" | " in t for t in con_ctx), "la primera pasada lleva el prefijo"
+    assert all(" | " not in t for t in sin_ctx), "la segunda es el texto desnudo"
