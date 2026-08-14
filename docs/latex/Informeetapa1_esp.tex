@@ -46,7 +46,7 @@
 \maketitle
 
 \begin{abstract}
-Se describe el diseño y la implementación de un sistema de recuperación basado en índice vectorial sobre el corpus documental de ADL: 1826 archivos en siete formatos, 592008 bloques y 119,4 millones de caracteres. El sistema se organiza en tres capas encadenadas (extracción, fragmentación e indexación/recuperación), cada una con artefacto persistente y verificable en disco. La fragmentación adopta una estrategia híbrida estructural-oracional con preservación de unidades atómicas, que satisface simultáneamente la prohibición de partir oraciones y el límite de 250 palabras por fragmento. La codificación semántica emplea granite-embedding-311m-multilingual-r2, un encoder-only sobre backbone ModernBERT, seleccionado bajo una restricción arquitectónica que descalifica a la totalidad de las primeras posiciones del ranking multilingüe vigente. El índice es un IndexFlatIP de FAISS sobre 134317 vectores de 768 dimensiones normalizados, con búsqueda exacta y sin etapa de entrenamiento, elegido por reproducibilidad estricta antes que por latencia. Sobre el top-200 recuperado opera un cross-encoder, también encoder-only. Es la única intervención medida con efecto sustancial: eleva F1@3 de 0,169 a 0,253 y NDCG@10 de 0,123 a 0,200 sobre el conjunto interno de evaluación. Se documentan además nueve intervenciones descartadas con medición, y el componente bonus de grafo de conocimiento, construido íntegramente por reglas y sin modelos preentrenados, con 24893 nodos y 100171 aristas.
+Se describe un sistema de recuperación documental sobre el corpus de ADL: 1826 archivos en siete formatos, 592.008 bloques y 119,4 millones de caracteres. El sistema encadena tres capas (extracción, fragmentación e indexación), cada una con un artefacto verificable en disco. La fragmentación combina estructura y frontera oracional con preservación de unidades atómicas, y satisface a la vez la prohibición de partir oraciones y el límite de 250 palabras. La codificación emplea granite-embedding-311m-multilingual-r2, encoder-only sobre ModernBERT, elegido bajo una restricción arquitectónica que descalifica a los primeros puestos del ranking multilingüe vigente. El índice es un IndexFlatIP de FAISS sobre 134.317 vectores normalizados de 768 dimensiones, exacto y sin entrenamiento, por reproducibilidad. Sobre el top-200 opera un cross-encoder, también encoder-only: eleva F1@3 de 0,169 a 0,253 y NDCG@10 de 0,123 a 0,200. Se documentan nueve intervenciones descartadas con medición y un grafo de conocimiento por reglas de 24.893 nodos.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -85,7 +85,7 @@ Tras la extracción, 759 PDF aportan 522.971 bloques y 90,7 M de caracteres; 954
 
 De los 1826 documentos, 1818 producen al menos un bloque. Los ocho restantes son casos legítimos y caracterizados: un JSON de origen vacío, dos PDF corruptos (\texttt{PdfminerException: No /Root object!}) y cinco fotografías donde el OCR corrió sin encontrar texto por encima del umbral de confianza.
 
-La arquitectura impone dos invariantes transversales que condicionan todas las decisiones posteriores. El primero es la prohibición de modelos generativos en cualquier punto del sistema, no solo en la recuperación: ni para limpiar, ni para clasificar, ni para decidir dónde cortar. El segundo es el determinismo byte a byte: dos ejecuciones sobre el mismo corpus deben producir artefactos idénticos, requisito que el jurado puede auditar reejecutando el generador. Las fuentes conocidas de no determinismo se neutralizan de forma explícita: ordenación del recorrido de directorios por ruta POSIX, \texttt{blake2b} en lugar de \texttt{hash()} nativo, que depende de \texttt{PYTHONHASHSEED}, claves ordenadas en toda serialización, salto de línea explícito en toda escritura y semilla fija en la detección de idioma. El paralelismo queda fuera de esa lista porque cada extracción es independiente y la lista de resultados se reordena antes de escribir.
+La arquitectura impone dos invariantes transversales que condicionan todas las decisiones posteriores. El primero es la prohibición de modelos generativos en cualquier punto del sistema, no solo en la recuperación: ni para limpiar, ni para clasificar, ni para decidir dónde cortar. El segundo es el determinismo byte a byte. Dos ejecuciones sobre el mismo corpus deben producir artefactos idénticos, requisito que el jurado puede auditar reejecutando el generador. Las fuentes conocidas de no determinismo se neutralizan de forma explícita: ordenación del recorrido de directorios por ruta POSIX, \texttt{blake2b} en lugar de \texttt{hash()} nativo, que depende de \texttt{PYTHONHASHSEED}, claves ordenadas en toda serialización, salto de línea explícito en toda escritura y semilla fija en la detección de idioma. El paralelismo queda fuera de esa lista porque cada extracción es independiente y la lista de resultados se reordena antes de escribir.
 
 \section{Estrategia de chunking}
 
@@ -129,7 +129,7 @@ Toda la parametrización reside en una \textit{dataclass} congelada, sin constan
 
 Dos decisiones de la Tabla~\ref{tab2} requieren justificación. El tope se fija en 240 y no en 250 porque un fragmento que exceda el límite debe partirse al construir la respuesta, y cada subfragmento ocupa su propio puesto en la lista de diez que evalúa NDCG@10: un chunk de 500 palabras gastaría dos cupos con pedazos del mismo contenido.
 
-El solape se queda en una sola oración por lo mismo: dos fragmentos que comparten la oración relevante compiten por esos mismos puestos.
+El solape se queda en una sola oración por lo mismo, porque dos fragmentos que comparten la oración relevante compiten por esos mismos puestos.
 
 \subsection{Segmentación oracional: el componente crítico}
 
@@ -139,11 +139,11 @@ El motor es \textbf{pysbd 0.3.4} \cite{b4}, licencia MIT: basado en reglas, dete
 
 Dos hallazgos de implementación merecen registro. pysbd 0.3.4 no incluye módulo de portugués, en contra de lo que asumía el diseño de partida, así que este se segmenta con el módulo español y su propia lista de abreviaturas. Y pysbd por sí solo es insuficiente: su módulo español parte \textit{La Dra. $|$ Gómez} y \textit{EE.UU. $|$ y la U.S. $|$ Space Force}. Sobre él opera una capa de re-fusión con tres reglas: abreviatura conocida del idioma, sigla con puntos internos o inicial suelta, y fragmento que no termina en puntuación terminal seguido de otro que empieza en minúscula.
 
-La capa es deliberadamente agresiva porque el error no es simétrico: partir una oración viola un requisito obligatorio, mientras que fusionar dos de más solo engorda un fragmento. Las abreviaturas se separan en dos listas por ese motivo. Las \textit{prefijas} (\textit{Dr.}, \textit{Fig.}, \textit{Art.}) exigen un nombre o número detrás y se fusionan siempre. Las \textit{ambiguas} (\textit{etc.}, \textit{Inc.}, \textit{al.}) solo se fusionan cuando lo que sigue empieza en minúscula o dígito, única señal fiable de continuación.
+La capa es deliberadamente agresiva porque el error no es simétrico. Partir una oración viola un requisito obligatorio; fusionar dos de más solo engorda un fragmento. Las abreviaturas se separan en dos listas por ese motivo. Las \textit{prefijas} (\textit{Dr.}, \textit{Fig.}, \textit{Art.}) exigen un nombre o número detrás y se fusionan siempre. Las \textit{ambiguas} (\textit{etc.}, \textit{Inc.}, \textit{al.}) solo se fusionan cuando lo que sigue empieza en minúscula o dígito, única señal fiable de continuación.
 
 Un invariante gobierna el módulo: la unión de las oraciones segmentadas debe reproducir exactamente el texto normalizado de entrada. Si la re-fusión o el propio pysbd lo rompieran, se devuelve el texto completo como una sola oración: un fragmento más grande de lo deseable es un problema de calidad, pero un texto alterado es un problema de trazabilidad que entregaría al jurado texto que no está en el documento.
 
-La verificación se hace contra un conjunto dorado de \textbf{65 casos etiquetados a mano}, al menos 21 por idioma, con abreviaturas, decimales, siglas con puntos, citas, listas sin punto final y elipsis. Un caso fallido no se elimina: se documenta y se reporta como fallo esperado. No hay ninguno.
+La verificación se hace contra un conjunto dorado de \textbf{65 casos etiquetados a mano}, al menos 21 por idioma, con abreviaturas, decimales, siglas con puntos, citas, listas sin punto final y elipsis. Un caso fallido no se elimina, sino que se documenta y se reporta como fallo esperado. No hay ninguno.
 
 \subsection{Unidades atómicas}
 
@@ -151,7 +151,7 @@ Los bloques marcados como atómicos (filas de CSV y XLSX, \textit{features} de \
 
 Una fila de dataset ya es una unidad de significado completa: el par \textit{columna: valor} recorre todo el registro. Fusionar dos filas produce un vector que no representa fielmente a ninguna de las dos; partir una rompe la correspondencia entre columna y valor.
 
-Con dos excepciones: un bloque atómico que supere el tope se parte en límites oracionales y se registra la violación, y los registros por debajo del umbral mínimo se agrupan con sus contiguos del mismo documento conservando el separador. Lo segundo es agrupación de registros completos, no partición: ninguna fila queda cortada.
+Con dos excepciones: un bloque atómico que supere el tope se parte en límites oracionales y se registra la violación, y los registros por debajo del umbral mínimo se agrupan con sus contiguos del mismo documento conservando el separador. Lo segundo es agrupación de registros completos y no partición, de modo que ninguna fila queda cortada.
 
 Siete archivos son exportaciones bibliográficas con 256.383 filas, donde los identificadores (\textit{PMID}, \textit{PMCID}, \textit{DOI}) no se recuperan por semejanza y diluyen el único campo recuperable, el título. Una \textbf{lista blanca declarada por esquema de export}, identificada por la cabecera y no por el nombre del archivo, reduce un 46\,\% los caracteres de las 264.264 filas de CSV; lo excluido viaja como campo de metadata y sigue siendo citable. Es declarada y no inferida porque una heurística del tipo «esto parece un identificador» falla en silencio ante un export nuevo: una cabecera que no case con ningún esquema se indexa entera.
 
@@ -163,11 +163,11 @@ En prosa latina limpia el factor 1,6 es correcto y hasta generoso. La subestimac
 
 El conteo incluye los tokens especiales, porque el límite del encoder se aplica a la secuencia completa. Granite añade uno solo y no define \textit{cls\_token} ni \textit{sep\_token}: el «CLS pooling» que declara su tarjeta es la primera posición de la secuencia. Asumir el par CLS/SEP de BERT sobreestimaría en un token por fragmento.
 
-Este hallazgo obligó a re-fragmentar el corpus completo. No porque hubiera pérdida de información: con una ventana de 32.768 tokens y un máximo medido de 20.082, el truncamiento era nulo. Fue porque el tope de diseño de 450 existe por razones distintas de la capacidad del modelo: granularidad de recuperación y margen frente a encoders de 512 tokens.
+Este hallazgo obligó a re-fragmentar el corpus completo. No porque hubiera pérdida de información: con una ventana de 32.768 tokens y un máximo medido de 20.082, el truncamiento era nulo. Fue porque el tope de diseño de 450 existe por razones distintas de la capacidad del modelo, la granularidad de recuperación y el margen frente a encoders de 512 tokens.
 
 \subsection{Patologías corregidas sobre el corpus real}
 
-El control de calidad se hizo sobre la distribución de tamaños del corpus completo, no sobre una muestra. El primer resultado fue metodológico: la mediana global de palabras no es interpretable de forma directa, porque promedia tres poblaciones incomparables: prosa de informes (mediana 192 palabras, dentro del objetivo de diseño), registros de datasets y mapas vectoriales (62--68 palabras, acotados por el propio registro) y encabezados sin cuerpo (mediana 4).
+El control de calidad se hizo sobre la distribución de tamaños del corpus completo, no sobre una muestra. El primer resultado fue metodológico. La mediana global de palabras no es interpretable de forma directa, porque promedia tres poblaciones incomparables: prosa de informes (mediana 192 palabras, dentro del objetivo de diseño), registros de datasets y mapas vectoriales (62--68 palabras, acotados por el propio registro) y encabezados sin cuerpo (mediana 4).
 
 \textit{Patología A: 13.170 títulos huérfanos.} El 9\,\% del corpus eran fragmentos de cuatro palabras de mediana. La agrupación abría sección ante todo encabezado admisible, así que en la cadena típica de un informe (H2, luego H5, luego el texto) el H2 quedaba solo, y la fusión de huérfanos no podía rescatarlo porque opera dentro de una sección. De los 45.906 encabezados del corpus, 13.516 van seguidos de otro encabezado y solo 81 son huérfanos legítimos. Un título pasa a abrir sección solo si la sección en curso ya tiene cuerpo.
 
@@ -175,7 +175,7 @@ El control de calidad se hizo sobre la distribución de tamaños del corpus comp
 
 El conflicto entre los dos requisitos se resolvió sin sacrificar ninguno: oración y salida del segmentador no son equivalentes, así que si dentro del texto hay puntuación terminal seguida de espacio, esas son oraciones reales que el segmentador no supo ver y cortar por ellas satisface el requisito en lugar de violarlo. Sobre el caso real produce 564 trozos, ninguno por encima de 250 palabras, y la oración legítima de 400 palabras que protegen las pruebas queda intacta por carecer de fronteras internas.
 
-\textit{Patología C: texto de PDF ilegible.} Dos causas donde inicialmente se vio una: letras dibujadas sueltas y fuentes sin tabla \texttt{ToUnicode}, que devuelven marcadores \texttt{(cid:NN)} por carácter. El criterio previo, basado en densidad de caracteres por página, no detectaba ninguna: un marcador CID son nueve caracteres por letra y produce densidad altísima. Esas páginas van ahora a OCR con dos umbrales, más del 30\,\% de marcadores CID o más del 40\,\% de letras latinas sueltas, aplicados página a página y no por documento, y solo se sustituye si el reconocimiento aporta más texto útil. Sobre un informe de 456 páginas, de 33 candidatas se reemplazan tres y sus 174.973 caracteres chinos quedan intactos.
+\textit{Patología C: texto de PDF ilegible.} Dos causas donde inicialmente se vio una, letras dibujadas sueltas y fuentes sin tabla \texttt{ToUnicode}, que devuelven marcadores \texttt{(cid:NN)} por carácter. El criterio previo, basado en densidad de caracteres por página, no detectaba ninguna, porque un marcador CID son nueve caracteres por letra y produce densidad altísima. Esas páginas van ahora a OCR con dos umbrales, más del 30\,\% de marcadores CID o más del 40\,\% de letras latinas sueltas, aplicados página a página y no por documento, y solo se sustituye si el reconocimiento aporta más texto útil. Sobre un informe de 456 páginas, de 33 candidatas se reemplazan tres y sus 174.973 caracteres chinos quedan intactos.
 
 \subsection{Resultados de la fragmentación}
 
@@ -257,11 +257,11 @@ e5-small no se adopta pese al ahorro de memoria porque su ventana de 512 tokens 
 
 Toda la configuración de codificación reside en un único objeto congelado. Los parámetros de entrega son: dimensión 768, \textit{pooling} CLS, prefijos vacíos, normalización explícita activada, ventana de 32.768 y semilla fija.
 
-Cuatro modos de fallo característicos de esta capa comparten la propiedad de no producir error: el pipeline se ejecuta, los vectores se generan, la métrica cae y no hay traza que lo explique. Cada uno tiene comprobación explícita y registro en el reporte del índice.
+Cuatro modos de fallo característicos de esta capa comparten la propiedad de no producir error. El pipeline se ejecuta, los vectores se generan, la métrica cae y no hay traza que lo explique. Cada uno tiene comprobación explícita y registro en el reporte del índice.
 
 \textit{1) Prefijos asimétricos.} Modelos como mE5 exigen marcadores de consulta y de pasaje; sin ellos el modelo funciona y la calidad cae varios puntos. Granite no documenta ninguno, e inventarse uno degrada tanto como omitir el que sí hace falta.
 
-\textit{2) Normalización.} Se normaliza siempre y de forma explícita, aunque el checkpoint ya lo haga: que un modelo normalice es un detalle de versión. Se registran la norma mínima y la máxima, que deben valer $1{,}0 \pm 10^{-5}$. Una norma cero se trata como error: dividir produciría \texttt{NaN}, FAISS lo aceptaría sin queja y ese vector devolvería vecinos arbitrarios.
+\textit{2) Normalización.} Se normaliza siempre y de forma explícita, aunque el checkpoint ya lo haga: que un modelo normalice es un detalle de versión. Se registran la norma mínima y la máxima, que deben valer $1{,}0 \pm 10^{-5}$. Una norma cero se trata como error, porque dividir produciría \texttt{NaN}, FAISS lo aceptaría sin queja y ese vector devolvería vecinos arbitrarios.
 
 \textit{3) Truncamiento silencioso.} El tokenizador trunca por defecto sin avisar. Se cuentan los fragmentos por encima de la ventana; el contador debe ser cero y el CLI termina con código de error si no lo es.
 
@@ -281,7 +281,7 @@ El prefijo alcanza al 100\,\% de los fragmentos y mide 11,8 palabras de media (1
 
 La motivación es directa: un fragmento de la página 40 de un informe que dice «el crecimiento fue del 12\,\%» no es recuperable, porque no contiene ninguna de las palabras por las que alguien lo buscaría. El chunking destruye ese contexto por construcción.
 
-Tres propiedades delimitan la técnica. Es legal porque no interviene ningún modelo: es la concatenación de tres campos de metadata ya presentes. La variante popular de esta idea es el \textit{contextual retrieval}, donde un LLM redacta un párrafo de contexto por chunk; esa sí emplearía un decoder y se descarta por ello. Se aplica sobre el vector y no sobre el dato reportado: el texto enriquecido no se serializa a la metadata, de modo que lo que se reporta al jurado es el contenido original. Su coste se descuenta del presupuesto de empaquetado antes de llenar el fragmento.
+Tres propiedades delimitan la técnica. Es legal porque no interviene ningún modelo, ya que se limita a concatenar tres campos de metadata existentes. La variante popular de esta idea es el \textit{contextual retrieval}, donde un LLM redacta un párrafo de contexto por chunk; esa sí emplearía un decoder y se descarta por ello. Se aplica sobre el vector y no sobre el dato reportado, porque el texto enriquecido no se serializa a la metadata y lo que llega al jurado es el contenido original. Su coste se descuenta del presupuesto de empaquetado antes de llenar el fragmento.
 
 El riesgo asumido era la dilución: unos 14 tokens de metadata idéntica repetidos en los fragmentos de un mismo informe acercan entre sí a todos esos vectores. Esa hipótesis se sometió a ablación, reindexando el corpus completo con el texto desnudo. Codificando \texttt{texto\_enriquecido} el sistema obtiene 0,169 de F1@3 y 0,123 de NDCG@10; codificando \texttt{texto} a secas, 0,139 y 0,123.
 
@@ -299,7 +299,7 @@ El corpus incluye el mismo dataset en dos formatos, con las mismas 8.866 filas. 
 
 \subsection{Tipo de índice implementado}
 
-El índice es un \texttt{faiss.IndexFlatIP} \cite{b3} de 768 dimensiones sobre 134.317 vectores L2-normalizados, con métrica de producto interno. La normalización previa es lo que hace que el producto interno sea equivalente a la similitud coseno. Para vectores unitarios se cumple
+El índice es un \texttt{faiss.IndexFlatIP} \cite{b3} de 768 dimensiones sobre 134.317 vectores L2-normalizados, con métrica de producto interno. La normalización previa es lo que hace que el producto interno equivalga a la similitud coseno. Para vectores unitarios se cumple
 
 \begin{equation}
 \langle u, v \rangle = \|u\|\,\|v\| \cos\theta = \cos\theta. \label{eq}
@@ -319,7 +319,7 @@ El artefacto ocupa 394 MB de índice y 200 MB de metadata. La verificación del 
 
 \subsection{El orden como contrato}
 
-La fila $i$ del índice FAISS es la línea $i$ del archivo de metadata, y no hay ningún otro mecanismo que relacione un vector con su documento. De ahí tres reglas: los lotes se emiten en el orden de entrada sin excepción, los fragmentos se leen completos a memoria antes de empezar, y al responder se comprueba que el número de vectores y el de líneas coincidan. Si no, la ejecución se detiene: lo que se emitiera a continuación sería metadata de otro fragmento, con apariencia perfectamente verosímil.
+La fila $i$ del índice FAISS es la línea $i$ del archivo de metadata, y no hay ningún otro mecanismo que relacione un vector con su documento. De ahí tres reglas: los lotes se emiten en el orden de entrada sin excepción, los fragmentos se leen completos a memoria antes de empezar, y al responder se comprueba que el número de vectores y el de líneas coincidan. Si no, la ejecución se detiene, porque lo que se emitiera a continuación sería metadata de otro fragmento con apariencia perfectamente verosímil.
 
 Para responder no se carga la metadata en memoria: se indexan los desplazamientos en bytes de cada línea y se lee únicamente lo que el índice devuelve.
 
@@ -446,13 +446,13 @@ El patrón es consistente y orienta el trabajo futuro: las intervenciones sobre 
 
 El desglose por fenómeno revela un desajuste que ninguna intervención de ordenación corrige: el fenómeno de vigilancia espacial obtiene 0,157 de F1@3 frente a 0,326 del de dinámicas territoriales, \textbf{pese a tener el mejor \textit{recall} de pool de los tres} (0,691 frente a 0,437 y 0,550).
 
-La inspección manual de los pares consulta-fragmento de las seis consultas que no aciertan ningún documento muestra un patrón único: el sistema devuelve definiciones cuando la pregunta pide hechos. Una consulta sobre incidentes de \textit{spoofing} recibe la definición de \textit{spoofing}; una sobre qué capacidades constituyen la mayor amenaza recibe un texto sobre sus consecuencias. Los fragmentos definicionales comparten prácticamente todo el vocabulario con la pregunta sin responderla, y el corpus de ese fenómeno es especialmente rico en material explicativo.
+La inspección manual de los pares consulta-fragmento de las seis consultas que no aciertan ningún documento muestra un patrón único. El sistema devuelve definiciones cuando la pregunta pide hechos. Una consulta sobre incidentes de \textit{spoofing} recibe la definición de \textit{spoofing}; una sobre qué capacidades constituyen la mayor amenaza recibe un texto sobre sus consecuencias. Los fragmentos definicionales comparten prácticamente todo el vocabulario con la pregunta sin responderla, y el corpus de ese fenómeno es especialmente rico en material explicativo.
 
 Distinguir definición de hecho excede lo que un cross-encoder genérico resuelve, y las dos salidas conocidas, afinar el reranker sobre el corpus o reescribir las consultas con un modelo generativo, quedan fuera por calendario la primera y por prohibición explícita la segunda.
 
 \section{Grafo de conocimiento}
 
-El componente bonus se desarrolló íntegramente con reglas y sin modelos preentrenados, decisión forzada por licenciamiento: la organización confirmó que no se admite software bajo CC BY-NC-SA 4.0, lo que descarta los modelos habituales de reconocimiento de entidades y extracción de relaciones multilingües (WikiNEuRal, REBEL); de los tres modelos spaCy que requeriría un pipeline trilingüe, solo el de inglés es MIT. La única dependencia de terceros es NetworkX (BSD-3-Clause), empleada exclusivamente para serializar.
+El componente bonus se desarrolló íntegramente con reglas y sin modelos preentrenados, decisión forzada por licenciamiento, de los tres modelos spaCy que requeriría un pipeline trilingüe, solo el de inglés es MIT. La única dependencia de terceros es NetworkX (BSD-3-Clause), empleada exclusivamente para serializar.
 
 Sobre los 134.317 fragmentos, de los que solo 4.340 (3,2\,\%) no contienen ninguna entidad, se extraen 1.164.467 menciones de relación que tras la poda quedan en \textbf{24.893 nodos y 100.171 aristas}, sin ningún nodo aislado y en 412,6 s de cómputo.
 
@@ -473,13 +473,12 @@ Se implementó una comprobación de piso independiente del resto del pipeline, q
 
 \subsection{Alcance de la evaluación y trabajo futuro}
 
-La Etapa 1 no publica un conjunto de evaluación de referencia, de modo que el equipo construyó el suyo para poder decidir con métricas en lugar de por intuición: 50 consultas etiquetadas a mano con cinco fragmentos relevantes cada una, 250 referencias que resuelven íntegramente contra la metadata del índice vigente. Todas las decisiones de diseño de este informe se arbitraron contra él.
+La Etapa 1 no publica un conjunto de evaluación de referencia, de modo que el equipo construyó el suyo para poder decidir con métricas en lugar de por intuición: 50 consultas etiquetadas a mano con cinco fragmentos relevantes cada una, 250 referencias que resuelven íntegramente contra la metadata del índice vigente.
 
-Conviene precisar cómo se leen esas cifras. El conjunto marca cinco fragmentos por consulta y no todos los relevantes del corpus, así que un acierto legítimo fuera de esa lista se contabiliza como fallo: \textbf{los valores reportados son una cota inferior} del rendimiento real, no una estimación centrada. Una revisión humana ciega de los documentos recuperados que el conjunto no marca convertiría esa cota en un intervalo, y es la vía natural de continuación.
 
 El margen de mejora identificado está en la ordenación y no en la recuperación. Un reordenamiento perfecto sobre el mismo conjunto de candidatos daría 0,586 de F1@3 frente a los 0,253 obtenidos, y el análisis de fallos sitúa la causa en la dificultad de distinguir texto definicional de texto factual, un problema que excede lo que un cross-encoder genérico resuelve sin ajuste sobre el dominio.
 
-Queda por último un parámetro sin arbitrar: el tope de 5.000 filas por archivo tabular, que afecta a 7 de los 30 archivos de esa familia. Se mantiene porque un dataset de decenas de miles de filas produce vectores casi idénticos que ahogan el índice, y ninguna de las 250 referencias del conjunto de evaluación cae en un archivo truncado.
+
 
 \begin{thebibliography}{00}
 \bibitem{b1} Comisión Colombiana del Espacio y Agencia de Desarrollo Local, ``Enunciado oficial CODEFEST AD ASTRA 2026 --- Etapa 1,'' documento técnico del certamen, 2026.
