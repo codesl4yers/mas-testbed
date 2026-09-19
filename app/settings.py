@@ -44,6 +44,18 @@ def origenes_cors() -> list[str]:
     return origenes
 
 
+def ruta_usuarios() -> Path:
+    """Base SQLite de usuarios e historial por usuario (``USUARIOS_DB``).
+
+    En Docker conviene apuntarla a un volumen: sin él, cada despliegue vuelve
+    a dejar solo al administrador de fábrica.
+    """
+    valor = os.getenv("USUARIOS_DB", "").strip()
+    if valor:
+        return Path(valor)
+    return Path(__file__).resolve().parents[1] / ".datos" / "usuarios.sqlite3"
+
+
 def _entero(nombre: str, defecto: int, minimo: int = 1) -> int:
     valor = int(os.getenv(nombre, str(defecto)))
     if valor < minimo:

@@ -160,7 +160,9 @@ export function guionar(pregunta: string): Guion {
   return regla ? regla.guion : GENERICO
 }
 
-export const SUGERENCIAS: string[] = [
+/** Consultas de ejemplo del módulo «Guía de ejemplo» de la bienvenida. No se
+ *  muestran sueltas en el hilo: viven dentro de su módulo, plegadas. */
+export const EJEMPLOS: string[] = [
   '¿Qué dice el corpus sobre el control humano significativo?',
   'Compara la evolución de los tres fenómenos entre 2019 y 2025',
   '¿Por qué crecen las maniobras de evasión en órbita baja?',

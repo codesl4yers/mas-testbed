@@ -250,3 +250,6 @@ experimentos/
 
 # Salidas generadas por Claude (capturas, zips): no van al repo.
 Claude outputs/
+
+# Base local de usuarios e historial por usuario (app/usuarios)
+.datos/

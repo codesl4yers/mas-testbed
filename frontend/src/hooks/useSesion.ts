@@ -1,140 +1,99 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { USUARIOS_DEMO } from '../datos/usuarios'
+import * as cuentas from '../servicios/cuentas'
 import type { Usuario } from '../tipos'
 
 /* ==========================================================================
-   Sesión y padrón de usuarios — MAQUETA.
+   Sesión y padrón de usuarios, contra el backend (`app/usuarios`).
 
-   No hay autenticación: `iniciarSesion` comprueba que el usuario exista y esté
-   activo, y **acepta cualquier contraseña**. No se compara nada, no se cifra
-   nada y no se guarda ninguna clave. Sirve para poder recorrer las pantallas
-   y decidir cómo se ven; la lógica real va después, contra el backend.
-
-   Por eso la interfaz enseña un aviso de maqueta en la pantalla de acceso: una
-   pantalla de login que parece real pero no lo es engaña a quien la prueba.
+   La contraseña se comprueba en el servidor; aquí solo se guarda el token. El
+   padrón lo carga únicamente el administrador, que es quien lo ve.
    ========================================================================== */
 
-const CLAVE_SESION = 'adastra:sesion'
-const CLAVE_PADRON = 'adastra:usuarios'
-
-export type FalloAcceso = 'desconocido' | 'inactivo' | 'vacio'
-
-export const MENSAJE_FALLO: Record<FalloAcceso, string> = {
-  vacio: 'Escribe tu usuario y tu contraseña.',
-  desconocido: 'Ese usuario no existe. Pídele el alta al administrador.',
-  inactivo: 'Esa cuenta está inactiva. Habla con el administrador.',
-}
-
-function leerPadron(): Usuario[] {
-  try {
-    const crudo = window.localStorage.getItem(CLAVE_PADRON)
-    if (!crudo) return USUARIOS_DEMO
-    const guardado = JSON.parse(crudo) as Usuario[]
-    return Array.isArray(guardado) && guardado.length > 0 ? guardado : USUARIOS_DEMO
-  } catch {
-    // Navegación privada o almacenamiento bloqueado: se arranca de fábrica.
-    return USUARIOS_DEMO
-  }
-}
-
-function leerSesion(padron: Usuario[]): Usuario | null {
-  try {
-    const id = window.localStorage.getItem(CLAVE_SESION)
-    if (!id) return null
-    // Se resuelve contra el padrón vigente: un usuario dado de baja en otra
-    // pestaña no debe seguir dentro solo porque su id siga en el navegador.
-    return padron.find((u) => u.id === id && u.estado === 'activo') ?? null
-  } catch {
-    return null
-  }
-}
-
-function guardar(clave: string, valor: string | null): void {
-  try {
-    if (valor === null) window.localStorage.removeItem(clave)
-    else window.localStorage.setItem(clave, valor)
-  } catch {
-    // Sin persistencia la sesión dura lo que la pestaña. Es aceptable aquí.
-  }
-}
+export type Arranque = 'comprobando' | 'listo'
 
 export function useSesion() {
-  const [padron, setPadron] = useState<Usuario[]>(leerPadron)
-  const [usuario, setUsuario] = useState<Usuario | null>(() => leerSesion(leerPadron()))
+  const [usuario, setUsuario] = useState<Usuario | null>(null)
+  const [arranque, setArranque] = useState<Arranque>(() =>
+    cuentas.leerToken() ? 'comprobando' : 'listo',
+  )
+  const [padron, setPadron] = useState<Usuario[]>([])
+
+  // Si hay un token guardado se valida antes de enseñar nada: puede haber
+  // caducado o la cuenta puede haberse desactivado entretanto.
+  useEffect(() => {
+    if (arranque !== 'comprobando') return
+    let vigente = true
+    void cuentas.sesionGuardada().then((perfil) => {
+      if (!vigente) return
+      setUsuario(perfil)
+      setArranque('listo')
+    })
+    return () => {
+      vigente = false
+    }
+  }, [arranque])
+
+  const esAdmin = usuario?.rol === 'admin'
+
+  const recargarPadron = useCallback(async () => {
+    setPadron(await cuentas.listarUsuarios())
+  }, [])
 
   useEffect(() => {
-    guardar(CLAVE_PADRON, JSON.stringify(padron))
-  }, [padron])
+    if (esAdmin) void recargarPadron().catch(() => setPadron([]))
+    else setPadron([])
+  }, [esAdmin, recargarPadron])
 
-  const iniciarSesion = useCallback(
-    (nombreUsuario: string, clave: string): FalloAcceso | null => {
-      const identificador = nombreUsuario.trim().toLowerCase()
-      if (!identificador || !clave) return 'vacio'
-
-      const encontrado = padron.find((u) => u.usuario.toLowerCase() === identificador)
-      if (!encontrado) return 'desconocido'
-      if (encontrado.estado === 'inactivo') return 'inactivo'
-
-      // MAQUETA: aquí iría la comprobación de la contraseña contra el backend.
-      const conAcceso = { ...encontrado, ultimoAcceso: Date.now() }
-      setPadron((previos) => previos.map((u) => (u.id === conAcceso.id ? conAcceso : u)))
-      setUsuario(conAcceso)
-      guardar(CLAVE_SESION, conAcceso.id)
+  /** Devuelve el mensaje de error para la pantalla, o `null` si entró. */
+  const iniciarSesion = useCallback(async (nombre: string, clave: string): Promise<string | null> => {
+    if (!nombre.trim() || !clave) return 'Escribe tu usuario y tu contraseña.'
+    try {
+      setUsuario(await cuentas.iniciarSesion(nombre, clave))
       return null
-    },
-    [padron],
-  )
+    } catch (error) {
+      if (error instanceof cuentas.ErrorCuentas) {
+        if (error.estado === 401) return 'Usuario o contraseña incorrectos.'
+        if (error.estado === 403) return 'Esa cuenta está inactiva. Habla con el administrador.'
+        return error.message
+      }
+      return 'No fue posible iniciar sesión.'
+    }
+  }, [])
 
   const cerrarSesion = useCallback(() => {
     setUsuario(null)
-    guardar(CLAVE_SESION, null)
+    void cuentas.cerrarSesion()
   }, [])
 
-  const anadirUsuarios = useCallback((nuevos: Usuario[]) => {
-    if (nuevos.length === 0) return
-    setPadron((previos) => {
-      const ocupados = new Set(previos.map((u) => u.usuario.toLowerCase()))
-      const admitidos = nuevos.filter((u) => !ocupados.has(u.usuario.toLowerCase()))
-      return [...previos, ...admitidos]
-    })
-  }, [])
+  const crearUsuario = useCallback(
+    async (alta: cuentas.AltaUsuario) => {
+      const nuevo = await cuentas.crearUsuario(alta)
+      setPadron((previos) => [...previos, nuevo])
+      return nuevo
+    },
+    [],
+  )
 
-  const alternarEstado = useCallback((id: string) => {
-    setPadron((previos) =>
-      previos.map((u) =>
-        u.id === id ? { ...u, estado: u.estado === 'activo' ? 'inactivo' : 'activo' } : u,
-      ),
+  const alternarEstado = useCallback(async (objetivo: Usuario) => {
+    const cambiado = await cuentas.cambiarEstado(
+      objetivo.id,
+      objetivo.estado === 'activo' ? 'inactivo' : 'activo',
     )
+    setPadron((previos) => previos.map((u) => (u.id === cambiado.id ? cambiado : u)))
   }, [])
-
-  /** Restablece el padrón de fábrica. Existe porque es una maqueta y conviene
-   *  poder volver al punto de partida sin vaciar el almacenamiento a mano. */
-  const restablecerPadron = useCallback(() => {
-    setPadron(USUARIOS_DEMO)
-  }, [])
-
-  const esAdmin = usuario?.rol === 'admin'
 
   return useMemo(
     () => ({
       usuario,
+      arranque,
       padron,
       esAdmin,
       iniciarSesion,
       cerrarSesion,
-      anadirUsuarios,
+      crearUsuario,
       alternarEstado,
-      restablecerPadron,
+      recargarPadron,
     }),
-    [
-      usuario,
-      padron,
-      esAdmin,
-      iniciarSesion,
-      cerrarSesion,
-      anadirUsuarios,
-      alternarEstado,
-      restablecerPadron,
-    ],
+    [usuario, arranque, padron, esAdmin, iniciarSesion, cerrarSesion, crearUsuario, alternarEstado, recargarPadron],
   )
 }

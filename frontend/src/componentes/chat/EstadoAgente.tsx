@@ -1,5 +1,6 @@
 import type { EstadoAgente as Estado } from '../../tipos'
 import { Radar } from './Radar'
+import { TextoAnimado } from './TextoAnimado'
 import { TrazaBusqueda } from './TrazaBusqueda'
 
 const ROTULO: Record<Estado['fase'], string> = {
@@ -57,9 +58,11 @@ export function EstadoAgente({ estado }: Props) {
 
         {estado.fase === 'escribiendo' && (
           <div className="mensaje__texto">
-            {estado.parcial
-              .split('\n\n')
-              .map((parrafo, indice) => <p key={indice}>{parrafo}</p>)}
+            {estado.parcial.split('\n\n').map((parrafo, indice) => (
+              <p key={indice}>
+                <TextoAnimado texto={parrafo} />
+              </p>
+            ))}
             <span className="cursor" aria-hidden="true" />
           </div>
         )}

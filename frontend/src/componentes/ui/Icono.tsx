@@ -16,6 +16,9 @@ const TRAZOS: Record<string, React.ReactNode> = {
     </>
   ),
   mas: <path d="M12 5v14M5 12h14" />,
+  conversacion: (
+    <path d="M5.5 5h13a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3.5V17h-1a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" />
+  ),
   enviar: <path d="M4.5 12 20 4.5l-4 15.5-4.2-6.2L4.5 12Z" />,
   detener: <rect x="6.5" y="6.5" width="11" height="11" rx="2" />,
   buscar: (
@@ -120,6 +123,25 @@ const TRAZOS: Record<string, React.ReactNode> = {
       <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
       <circle cx="9" cy="10" r="1.6" />
       <path d="m4.5 17.5 4.7-4.3 3 2.6 3.1-2.9 4.2 3.9" />
+    </>
+  ),
+  flecha: <path d="M4.5 12h14m-5.5-5.5 5.5 5.5-5.5 5.5" />,
+  destello: (
+    <>
+      <path d="M12 3.5 13.6 9 19 10.6 13.6 12.2 12 17.7 10.4 12.2 5 10.6 10.4 9 12 3.5Z" />
+      <path d="M18 16.5l.7 2.3 2.3.7-2.3.7-.7 2.3-.7-2.3-2.3-.7 2.3-.7.7-2.3Z" />
+    </>
+  ),
+  libro: (
+    <>
+      <path d="M4 5.2c2.7-1 5.3-1 8 .6v13.4c-2.7-1.6-5.3-1.6-8-.6V5.2Z" />
+      <path d="M20 5.2c-2.7-1-5.3-1-8 .6v13.4c2.7-1.6 5.3-1.6 8-.6V5.2Z" />
+    </>
+  ),
+  escudo: (
+    <>
+      <path d="M12 3.2 19 6v5.4c0 4.2-2.8 7.4-7 9.4-4.2-2-7-5.2-7-9.4V6l7-2.8Z" />
+      <path d="m9 12 2.2 2.2L15.5 10" />
     </>
   ),
   personas: (

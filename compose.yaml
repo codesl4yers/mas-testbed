@@ -10,9 +10,14 @@ services:
       - .env.local
     environment:
       RUTA_DATOS: /datos
+      # Usuarios e historial por usuario, en un volumen para sobrevivir al
+      # redeploy. Va en el home de appuser porque el Dockerfile ya lo crea con
+      # ese dueño: un volumen nuevo hereda el dueño de la carpeta que tapa.
+      USUARIOS_DB: /home/appuser/usuarios.sqlite3
     volumes:
       - ./base_vectorial/encoder_granite-embedding-311m-multilingual-r2:/datos:ro
       - hf-cache:/cache/huggingface
+      - usuarios:/home/appuser
     restart: unless-stopped
 
   frontend:
@@ -29,3 +34,4 @@ services:
 
 volumes:
   hf-cache:
+  usuarios:

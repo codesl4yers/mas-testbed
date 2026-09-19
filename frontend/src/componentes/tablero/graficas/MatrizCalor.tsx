@@ -20,7 +20,13 @@ function etiquetaColumna(columna: string, anchoCelda: number): string {
  * Cruce de dos variables categóricas con una tercera numérica. Rampa de un
  * solo tono: la magnitud se lee por claridad, no por matiz.
  */
-export function MatrizCalor({ conjunto }: { conjunto: ConjuntoMatriz }) {
+export function MatrizCalor({
+  conjunto,
+  altoCelda = ALTO_CELDA,
+}: {
+  conjunto: ConjuntoMatriz
+  altoCelda?: number
+}) {
   const { ref, ancho } = useMedida<HTMLDivElement>()
   const [tip, setTip] = useState<Tip | null>(null)
 
@@ -32,7 +38,7 @@ export function MatrizCalor({ conjunto }: { conjunto: ConjuntoMatriz }) {
   const margenIzquierda = Math.max(56, Math.min(112, Math.round(ancho * 0.28)))
   const anchoTrama = Math.max(ancho - margenIzquierda - MARGEN.derecha, 10)
   const anchoCelda = anchoTrama / conjunto.columnas.length
-  const alto = MARGEN.arriba + conjunto.filas.length * ALTO_CELDA + MARGEN.abajo
+  const alto = MARGEN.arriba + conjunto.filas.length * altoCelda + MARGEN.abajo
 
   return (
     <div className="grafica" ref={ref}>
@@ -55,7 +61,7 @@ export function MatrizCalor({ conjunto }: { conjunto: ConjuntoMatriz }) {
               <text
                 className="eje__texto eje__texto--fila"
                 x={-12}
-                y={indiceFila * ALTO_CELDA + ALTO_CELDA / 2 + 4}
+                y={indiceFila * altoCelda + altoCelda / 2 + 4}
                 textAnchor="end"
               >
                 {fila}
@@ -64,7 +70,7 @@ export function MatrizCalor({ conjunto }: { conjunto: ConjuntoMatriz }) {
               {conjunto.columnas.map((columna, indiceColumna) => {
                 const valor = conjunto.valores[indiceFila][indiceColumna]
                 const x = indiceColumna * anchoCelda
-                const y = indiceFila * ALTO_CELDA
+                const y = indiceFila * altoCelda
                 return (
                   <g
                     key={columna}
@@ -90,7 +96,7 @@ export function MatrizCalor({ conjunto }: { conjunto: ConjuntoMatriz }) {
                       x={x + SEPARACION / 2}
                       y={y + SEPARACION / 2}
                       width={Math.max(anchoCelda - SEPARACION, 2)}
-                      height={ALTO_CELDA - SEPARACION}
+                      height={altoCelda - SEPARACION}
                       rx={3}
                       fill={pasoRampa(valor, minimo, maximo)}
                     />
@@ -98,7 +104,7 @@ export function MatrizCalor({ conjunto }: { conjunto: ConjuntoMatriz }) {
                     <text
                       className="celda__valor"
                       x={x + anchoCelda / 2}
-                      y={y + ALTO_CELDA / 2 + 4}
+                      y={y + altoCelda / 2 + 4}
                       textAnchor="middle"
                       fill={tintaSobreRampa(valor, minimo, maximo)}
                     >

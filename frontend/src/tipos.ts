@@ -41,26 +41,27 @@ export interface Fragmento {
   texto: string
 }
 
-/* --- Usuarios y sesión (MAQUETA) ----------------------------------------- */
+/* --- Usuarios y sesión --------------------------------------------------- */
 
 /**
- * Perfil de una persona con acceso al asistente.
- *
- * MAQUETA: no hay autenticación real detrás de esto. Los usuarios viven en
- * `src/datos/usuarios.ts` y la sesión en `localStorage`. La contraseña ni
- * siquiera se guarda, y mucho menos se comprueba: eso es trabajo del backend
- * y está pendiente.
+ * Perfil de una persona con acceso al asistente, tal como lo devuelve
+ * `app/usuarios`. La contraseña nunca sale del servidor.
  */
-export type RolUsuario = 'admin' | 'analista'
+/** Interfaces principales. `usuarios` solo existe para el administrador. */
+export type Vista = 'chat' | 'tablero' | 'usuarios'
+
+/** Solo dos roles: el administrador y el usuario normal. */
+export type RolUsuario = 'admin' | 'usuario'
 
 export const ETIQUETA_ROL: Record<RolUsuario, string> = {
   admin: 'Administrador',
-  analista: 'Analista',
+  usuario: 'Usuario',
 }
 
 export type EstadoUsuario = 'activo' | 'inactivo'
 
 export interface Usuario {
+  /** UUID que asigna el servidor; único e inmutable. */
   id: string
   /** Identificador con el que entra; único. */
   usuario: string
@@ -69,10 +70,10 @@ export interface Usuario {
   rol: RolUsuario
   estado: EstadoUsuario
   creadoEn: number
-  ultimoAcceso?: number
+  ultimoAcceso?: number | null
 }
 
-/** Una fila de un CSV o un Excel, antes de convertirse en usuario. */
+/** Una fila de la plantilla ya validada por el servidor (sin la clave). */
 export interface FilaImportada {
   linea: number
   usuario: string
@@ -200,6 +201,9 @@ export interface Conversacion {
   mensajes: Mensaje[]
   /** Conjuntos actualmente montados en el tablero de esta conversación. */
   tablero: string[]
+  /** Sesión del backend (`session_id`) y último hash de turno. Se guarda con
+   *  la conversación para que el contexto siga tras recargar la página. */
+  sesion?: { id: string; hash: string | null }
 }
 
 /* --- Estado del agente (impulsa las animaciones) ------------------------- */

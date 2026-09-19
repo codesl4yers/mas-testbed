@@ -15,10 +15,14 @@ services:
       AGENTE_AUTONOMO: "true"
       HISTORIAL_ACTIVO: "true"
       HISTORIAL_ALMACEN: memoria
+      # Usuarios e historial por usuario: persisten en el volumen (ver compose.yaml).
+      USUARIOS_DB: /home/appuser/usuarios.sqlite3
     volumes:
       - ./base_vectorial/encoder_granite-embedding-311m-multilingual-r2:/datos:ro
       - hf-cache-reto2:/cache/huggingface
+      - usuarios-reto2:/home/appuser
     restart: unless-stopped
 
 volumes:
   hf-cache-reto2:
+  usuarios-reto2:

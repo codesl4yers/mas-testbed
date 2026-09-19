@@ -9,7 +9,7 @@ const ALTO = 238
 const MARGEN = { arriba: 20, derecha: 16, abajo: 38, izquierda: 52 }
 
 /** Tendencia en el tiempo: una línea por serie, con cruceta al recorrer. */
-export function LineaTiempo({ conjunto }: { conjunto: ConjuntoTemporal }) {
+export function LineaTiempo({ conjunto, alto = ALTO }: { conjunto: ConjuntoTemporal; alto?: number }) {
   const { ref, ancho } = useMedida<HTMLDivElement>()
   const [indiceActivo, setIndiceActivo] = useState<number | null>(null)
 
@@ -18,7 +18,7 @@ export function LineaTiempo({ conjunto }: { conjunto: ConjuntoTemporal }) {
   const tope = marcas[marcas.length - 1]
 
   const anchoTrama = Math.max(ancho - MARGEN.izquierda - MARGEN.derecha, 10)
-  const altoTrama = ALTO - MARGEN.arriba - MARGEN.abajo
+  const altoTrama = alto - MARGEN.arriba - MARGEN.abajo
   const paso = conjunto.periodos.length > 1 ? anchoTrama / (conjunto.periodos.length - 1) : 0
 
   const x = (indice: number) => indice * paso
@@ -57,7 +57,7 @@ export function LineaTiempo({ conjunto }: { conjunto: ConjuntoTemporal }) {
     <div className="grafica" ref={ref}>
       <svg
         width={ancho}
-        height={ALTO}
+        height={alto}
         role="img"
         aria-label={`${conjunto.titulo}. ${conjunto.descripcion}`}
       >

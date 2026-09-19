@@ -3,26 +3,26 @@ import { CONJUNTOS_DEMO, MAPA_CONJUNTOS } from '../../datos/conjuntos'
 import type { Conjunto, Fenomeno } from '../../tipos'
 import { ETIQUETA_FENOMENO, ETIQUETA_FENOMENO_CORTA } from '../../tipos'
 import { Icono } from '../ui/Icono'
-import { TarjetaGrafica } from './TarjetaGrafica'
+import { DetalleVista } from './DetalleVista'
+import { VistaMaestra } from './VistaMaestra'
 
 interface Props {
   ids: string[]
-  destacadoId: string | null
+  maestroId: string | null
+  alSeleccionarMaestro: (id: string) => void
   alQuitar: (id: string) => void
   alAnadir: (id: string) => void
-  alCerrar?: () => void
-  comoPanel: boolean
 }
 
 const FENOMENOS: Fenomeno[] = [1, 2, 3]
 
 /**
- * Espacio dinámico de visualización. No tiene vistas fijas: muestra los
- * conjuntos que el agente ha montado en esta conversación, y cada uno resuelve
- * su propia gráfica a partir del tipo de dato. El filtro por fenómeno es
- * global y se propaga a todas las vistas.
+ * Interfaz de visualización, en estructura maestro–detalle: la mitad
+ * izquierda muestra a tamaño grande la vista que se está mirando y la derecha
+ * explica esa misma vista. Las demás vistas montadas en la conversación
+ * esperan en el selector superior, y cualquiera puede pasar a ser la maestra.
  */
-export function Tablero({ ids, destacadoId, alQuitar, alAnadir, alCerrar, comoPanel }: Props) {
+export function Tablero({ ids, maestroId, alSeleccionarMaestro, alQuitar, alAnadir }: Props) {
   const [filtro, setFiltro] = useState<Fenomeno | 'todos'>('todos')
   const [catalogoAbierto, setCatalogoAbierto] = useState(false)
 
@@ -38,6 +38,10 @@ export function Tablero({ ids, destacadoId, alQuitar, alAnadir, alCerrar, comoPa
         : conjuntos.filter((c) => c.fenomeno === filtro || c.fenomeno === 'todos'),
     [conjuntos, filtro],
   )
+
+  // El filtro puede dejar fuera a la maestra: entonces manda la primera que
+  // siga visible, para que el panel nunca quede describiendo algo oculto.
+  const maestro = visibles.find((c) => c.id === maestroId) ?? visibles[0] ?? null
 
   const disponibles = CONJUNTOS_DEMO.filter((c) => !ids.includes(c.id))
 
@@ -84,46 +88,58 @@ export function Tablero({ ids, destacadoId, alQuitar, alAnadir, alCerrar, comoPa
               </ul>
             )}
           </div>
-
-          {comoPanel && (
-            <button
-              type="button"
-              className="btn btn--fantasma btn--icono btn--peq"
-              onClick={alCerrar}
-              aria-label="Cerrar tablero"
-            >
-              <Icono nombre="cerrar" tam={15} />
-            </button>
-          )}
         </div>
       </header>
 
-      <div className="tablero__filtros" role="group" aria-label="Filtro global por fenómeno">
-        <button
-          type="button"
-          className={`filtro ${filtro === 'todos' ? 'filtro--activo' : ''}`}
-          aria-pressed={filtro === 'todos'}
-          onClick={() => setFiltro('todos')}
-        >
-          Todos
-        </button>
-        {FENOMENOS.map((fenomeno) => (
+      {/* Una sola franja: a la izquierda qué fenómenos entran, a la derecha
+          cuál de las vistas resultantes ocupa la mitad grande. */}
+      <div className="tablero__selector">
+        <div className="tablero__filtros" role="group" aria-label="Filtro global por fenómeno">
           <button
-            key={fenomeno}
             type="button"
-            className={`filtro ${filtro === fenomeno ? 'filtro--activo' : ''}`}
-            aria-pressed={filtro === fenomeno}
-            onClick={() => setFiltro(fenomeno)}
-            title={ETIQUETA_FENOMENO[fenomeno]}
+            className={`filtro ${filtro === 'todos' ? 'filtro--activo' : ''}`}
+            aria-pressed={filtro === 'todos'}
+            onClick={() => setFiltro('todos')}
           >
-            <span className="filtro__punto" style={{ background: `var(--fenomeno-${fenomeno})` }} />
-            {ETIQUETA_FENOMENO_CORTA[fenomeno]}
+            Todos
           </button>
-        ))}
+          {FENOMENOS.map((fenomeno) => (
+            <button
+              key={fenomeno}
+              type="button"
+              className={`filtro ${filtro === fenomeno ? 'filtro--activo' : ''}`}
+              aria-pressed={filtro === fenomeno}
+              onClick={() => setFiltro(fenomeno)}
+              title={ETIQUETA_FENOMENO[fenomeno]}
+            >
+              <span className="filtro__punto" style={{ background: `var(--fenomeno-${fenomeno})` }} />
+              {ETIQUETA_FENOMENO_CORTA[fenomeno]}
+            </button>
+          ))}
+        </div>
+
+        {visibles.length > 1 && (
+          <div className="tablero__vistas" role="tablist" aria-label="Vistas del tablero">
+            {visibles.map((conjunto) => (
+              <button
+                key={conjunto.id}
+                type="button"
+                role="tab"
+                aria-selected={conjunto.id === maestro?.id}
+                className={`vistaChip ${conjunto.id === maestro?.id ? 'vistaChip--activa' : ''}`}
+                onClick={() => alSeleccionarMaestro(conjunto.id)}
+                title={conjunto.descripcion}
+              >
+                <Icono nombre="grafica" tam={13} />
+                <span className="vistaChip__texto">{conjunto.titulo}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      <div className="tablero__lienzo scroll">
-        {visibles.length === 0 ? (
+      {maestro === null ? (
+        <div className="tablero__lienzo scroll">
           <div className="tablero__vacio">
             <span className="tablero__vacioSello" aria-hidden="true">
               <Icono nombre="grafica" tam={24} />
@@ -132,23 +148,24 @@ export function Tablero({ ids, destacadoId, alQuitar, alAnadir, alCerrar, comoPa
             <p>
               Pide una comparación, una evolución en el tiempo o una ubicación y el agente de
               componente de visualización monta aquí la vista que corresponda al tipo de dato.
-              En este MVP usa datos de prueba declarados. También puedes
-              añadir una vista de prueba a mano.
+              En este MVP usa datos de prueba declarados. También puedes añadir una vista de
+              prueba a mano.
             </p>
           </div>
-        ) : (
-          <div className="tablero__rejilla">
-            {visibles.map((conjunto) => (
-              <TarjetaGrafica
-                key={conjunto.id}
-                conjunto={conjunto}
-                destacado={conjunto.id === destacadoId}
-                alQuitar={alQuitar}
-              />
-            ))}
+        </div>
+      ) : (
+        <div className="tablero__split">
+          <div className="tablero__maestro scroll">
+            <VistaMaestra conjunto={maestro} alQuitar={alQuitar} />
           </div>
-        )}
-      </div>
+          <aside
+            className="tablero__detalle scroll"
+            aria-label={`Detalle de «${maestro.titulo}»`}
+          >
+            <DetalleVista conjunto={maestro} />
+          </aside>
+        </div>
+      )}
     </section>
   )
 }
