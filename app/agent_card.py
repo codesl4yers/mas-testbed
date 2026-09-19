@@ -64,6 +64,36 @@ TOOL_LEER_ADJUNTO: dict[str, Any] = {
     },
 }
 
+# Tools del agente autonomo (AGENTE_AUTONOMO). Solo se declaran con el
+# interruptor encendido: la ficha dice lo que de verdad puede ejecutarse.
+TOOL_PREGUNTAR_USUARIO: dict[str, Any] = {
+    "name": "preguntar_usuario",
+    "descripcion": (
+        "Cuando la pregunta admite interpretaciones muy distintas que el contexto no "
+        "resuelve, termina el turno con una pregunta aclaratoria y de 2 a 4 opciones. "
+        "Solo con sesion, y nunca dos veces seguidas: la respuesta del usuario retoma "
+        "la pregunta original."
+    ),
+    "input_parameters": {
+        "pregunta": "string",
+        "opciones": "array<string>",
+    },
+}
+
+TOOL_SELECCIONAR_EVIDENCIA: dict[str, Any] = {
+    "name": "seleccionar_evidencia",
+    "descripcion": (
+        "Consolida los fragmentos de todas las busquedas del turno en la evidencia "
+        "final: los que el agente eligio como relevantes, sin duplicados y con el tope "
+        "por documento."
+    ),
+    "input_parameters": {
+        "consultas": "array<string>",
+        "candidatos": "integer",
+        "k_contexto": "integer",
+    },
+}
+
 EJEMPLOS_RAG = [
     "¿Que capacidades contraespaciales describe el corpus?",
     "¿Que dinamicas territoriales documentan las fuentes sobre economias ilicitas?",
@@ -89,6 +119,27 @@ def url_del_endpoint(settings: Settings, base_url: str) -> str:
 
 def proveedor_del_modelo(settings: Settings) -> str:
     return PROVEEDOR_POR_MODELO[settings.modelo_agentes]
+
+
+def tools_del_rag(settings: Settings) -> list[dict[str, Any]]:
+    tools = [dict(TOOL_BUSCAR_CORPUS)]
+    if settings.agente_autonomo:
+        tools += [dict(TOOL_SELECCIONAR_EVIDENCIA), dict(TOOL_PREGUNTAR_USUARIO)]
+    return tools
+
+
+def descripcion_del_rag(settings: Settings) -> str:
+    if settings.agente_autonomo:
+        return (
+            "Planifica paso a paso: interpreta la pregunta con el contexto, la reformula "
+            "y busca con buscar_corpus las veces que haga falta, elige la evidencia "
+            "relevante y responde citando sus fuentes. Si la pregunta es ambigua, puede "
+            "pedir una aclaracion con preguntar_usuario."
+        )
+    return (
+        "Recupera evidencia del corpus mediante buscar_corpus y genera una "
+        "respuesta sustentada unicamente en los fragmentos recuperados."
+    )
 
 
 def construir_ficha(settings: Settings, base_url: str) -> dict[str, Any]:
@@ -122,15 +173,12 @@ def construir_ficha(settings: Settings, base_url: str) -> dict[str, Any]:
             {
                 "id": "agente_rag",
                 "nombre": "Agente RAG",
-                "descripcion": (
-                    "Recupera evidencia del corpus mediante buscar_corpus y genera una "
-                    "respuesta sustentada unicamente en los fragmentos recuperados."
-                ),
+                "descripcion": descripcion_del_rag(settings),
                 "modelo": settings.modelo_agentes,
                 "proveedor": proveedor_del_modelo(settings),
                 "activado_por": "orquestador",
                 "ejemplos_de_activacion": list(EJEMPLOS_RAG),
-                "tools": [dict(TOOL_BUSCAR_CORPUS)],
+                "tools": tools_del_rag(settings),
             }
         ],
     }

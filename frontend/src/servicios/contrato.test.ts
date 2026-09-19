@@ -142,3 +142,63 @@ describe('detalleDeError', () => {
     expect(detalleDeError({ detail: [{}] })).toBeUndefined()
   })
 })
+
+describe('agente autónomo', () => {
+  const buscar = (chunk: string) => ({
+    name: 'buscar_corpus',
+    input_parameters: { query: chunk },
+    output: JSON.stringify([{ chunk_id: chunk, doc_id: 'F2-X', fuente: 'x.pdf', pagina: 1, score: 0.5 }]),
+  })
+
+  it('con varias búsquedas, enlaza las citas con la evidencia de seleccionar_evidencia', () => {
+    const evaluacion = {
+      input: 'y en latam?',
+      actual_output: 'r',
+      retrieval_context: ['texto elegido'],
+      tools_called: [
+        buscar('ruido'),
+        buscar('otro'),
+        {
+          name: 'seleccionar_evidencia',
+          input_parameters: { consultas: ['a', 'b'] },
+          output: JSON.stringify([{ chunk_id: 'elegido', doc_id: 'F2-INPE-058', fuente: 'inpe.pdf', pagina: 3, score: 0.8 }]),
+        },
+      ],
+    }
+
+    const fragmentos = fragmentosDesde(evaluacion)
+
+    expect(fragmentos.map((f) => f.chunk_id)).toEqual(['elegido'])
+    expect(fragmentos[0].texto).toBe('texto elegido')
+  })
+
+  it('una aclaración deja solo la pregunta como texto y las opciones aparte', () => {
+    const respuesta: RespuestaChat = {
+      ...RESPUESTA_OK,
+      respuesta: '¿A qué te refieres?\n\n- El fenómeno climático\n- La niñez',
+      evaluacion: { ...RESPUESTA_OK.evaluacion, retrieval_context: [], tools_called: [] },
+      metadata: {
+        ...RESPUESTA_OK.metadata,
+        estado: 'aclaracion',
+        aclaracion: { pregunta: '¿A qué te refieres?', opciones: ['El fenómeno climático', 'La niñez'] },
+      },
+    }
+
+    const mensaje = mensajeDesde(respuesta, 'm', 0)
+
+    expect(mensaje.texto).toBe('¿A qué te refieres?')
+    expect(mensaje.aclaracion?.opciones).toEqual(['El fenómeno climático', 'La niñez'])
+  })
+
+  it('ignora una aclaración mal formada y conserva el texto completo', () => {
+    const respuesta = {
+      ...RESPUESTA_OK,
+      metadata: { ...RESPUESTA_OK.metadata, aclaracion: { pregunta: '¿?', opciones: [] } },
+    } as RespuestaChat
+
+    const mensaje = mensajeDesde(respuesta, 'm', 0)
+
+    expect(mensaje.aclaracion).toBeUndefined()
+    expect(mensaje.texto).toBe(RESPUESTA_OK.respuesta)
+  })
+})

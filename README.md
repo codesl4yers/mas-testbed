@@ -193,6 +193,46 @@ docker compose up --build             # API :8000 + interfaz :8080
 
 Detalle del contrato, pruebas y despliegue en [`frontend/README.md`](frontend/README.md).
 
+### Contenedor único del Reto 2 (puerto 9000)
+
+[`Dockerfile.reto2`](Dockerfile.reto2) empaqueta interfaz y API en una sola
+imagen. nginx sirve la interfaz en el **9000** y reenvía `/api/*` a la API, que
+escucha solo en `127.0.0.1:8000` dentro del contenedor: el navegador ve un único
+origen, la API no se publica y no hace falta `CORS_ORIGINS`. La interfaz se
+construye con `VITE_ENDPOINT_AGENTE=/api`.
+
+```bash
+docker compose -f compose.reto2.yaml up --build   # http://localhost:9000
+```
+
+Sin `--target`, `docker build -f Dockerfile.reto2 .` produce la variante de
+producción, con el encoder Granite horneado. Los archivos de nginx y el
+arranque están en [`deploy/reto2/`](deploy/reto2/). El índice no va en la
+imagen: se monta en `/datos` (en Coolify, el mismo volumen persistente del
+despliegue anterior sirve).
+
+### Agente autónomo (Reto 2)
+
+Con `AGENTE_AUTONOMO=true` (encendido en `Dockerfile.reto2`), el Agente RAG deja
+de buscar una sola vez con la frase literal. Antes de cada paso, una llamada de
+planificación ([`app/planificador.py`](app/planificador.py)) decide:
+
+- **buscar**: interpreta la pregunta con el historial («y en latam?» → «impacto
+  de El Niño en América Latina») y lanza de 1 a 3 consultas reformuladas;
+  si la evidencia es ruido, prueba otro ángulo del mismo tema;
+- **responder**: elige los fragmentos que de verdad sirven (`seleccionar_evidencia`)
+  y redacta de forma proactiva: lo que sí sustenta, con citas, y qué falta;
+- **preguntar** (`preguntar_usuario`): si la pregunta admite lecturas muy
+  distintas, devuelve una pregunta con 2 a 4 opciones que la interfaz pinta como
+  botones (`metadata.aclaracion`, `metadata.estado = "aclaracion"`). La
+  respuesta del usuario retoma la pregunta original.
+
+`ESFUERZO_RAG` fija las vueltas (medium = 3, high = 5) y el tope de USD 0,50
+por turno sigue mandando. Sin `session_id` (el evaluador) nunca se pregunta, y
+solo se pregunta antes de tener evidencia. Con el interruptor apagado, el flujo
+y el JSON son exactamente los del Reto 1. La traza lo registra en `agente`:
+pasos, consultas, interpretación y desenlace.
+
 ## Pipeline completo
 
 ```bash

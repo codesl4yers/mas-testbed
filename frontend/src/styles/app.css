@@ -595,6 +595,45 @@
   color: var(--tinta);
 }
 
+/* --- Aclaración del agente (preguntar_usuario) --------------------------- */
+
+.aclaracion {
+  margin-top: var(--esp-3);
+}
+
+.aclaracion__opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+
+.aclaracion__opcion {
+  padding: var(--esp-2) var(--esp-3);
+  border: 1px solid var(--borde-marca);
+  border-radius: var(--radio-md);
+  background: var(--superficie);
+  text-align: left;
+  font-size: 0.875rem;
+  color: var(--tinta);
+  transition: background var(--dur-rapida) var(--curva), border-color var(--dur-rapida) var(--curva);
+}
+
+.aclaracion__opcion:hover:not(:disabled) {
+  background: var(--superficie-3);
+}
+
+.aclaracion__opcion:disabled {
+  border-color: var(--borde);
+  color: var(--tinta-2);
+  cursor: default;
+}
+
+.aclaracion__nota {
+  margin-top: var(--esp-2);
+  font-size: 0.8125rem;
+  color: var(--tinta-2);
+}
+
 /* --- Estados del agente -------------------------------------------------- */
 
 .chip--trabajo {

@@ -59,9 +59,17 @@ export function PanelChat({ conversacion, estado, alEnviar, alCancelar, alVerEnT
           </div>
         ) : (
           <div className="chat__mensajes" role="log" aria-live="polite" aria-relevant="additions text">
-            {conversacion.mensajes.map((mensaje) => (
-              <Burbuja key={mensaje.id} mensaje={mensaje} alVerEnTablero={alVerEnTablero} />
-            ))}
+            {conversacion.mensajes.map((mensaje, indice) => {
+              const vigente = !ocupado && indice === conversacion.mensajes.length - 1
+              return (
+                <Burbuja
+                  key={mensaje.id}
+                  mensaje={mensaje}
+                  alVerEnTablero={alVerEnTablero}
+                  alResponder={vigente && mensaje.aclaracion ? (texto) => alEnviar(texto) : undefined}
+                />
+              )
+            })}
             <EstadoAgente estado={estado} />
           </div>
         )}

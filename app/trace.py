@@ -45,6 +45,8 @@ class TraceContext:
     reformulacion: dict[str, Any] | None = None
     # Estado conversacional (plan §11.3): solo con sesión e historial activo.
     conversacion: dict[str, Any] | None = None
+    # Ciclo del agente autonomo: pasos, busquedas y aclaracion. None si no corrio.
+    agente: dict[str, Any] | None = None
     # El turno conversacional en curso (`app.conversation.models.TurnoEnCurso`).
     # Viaja con la traza porque ella es el único objeto mutable de la petición;
     # no se serializa: su resumen sin contenido crudo es `conversacion`.
@@ -186,6 +188,7 @@ class TraceContext:
             "errors": self.errors,
             "reformulacion": self.reformulacion,
             "conversacion": self.conversacion,
+            "agente": self.agente,
         }
 
 

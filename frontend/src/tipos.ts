@@ -167,6 +167,13 @@ export interface MetadataRespuesta {
 
 export type RolMensaje = 'usuario' | 'agente'
 
+/** Pregunta del agente al usuario (tool `preguntar_usuario` del backend). */
+export interface Aclaracion {
+  pregunta: string
+  /** Respuestas sugeridas: se pintan como botones. */
+  opciones: string[]
+}
+
 export interface Mensaje {
   id: string
   rol: RolMensaje
@@ -179,6 +186,8 @@ export interface Mensaje {
   conjuntos?: string[]
   /** Archivos que el usuario adjuntó a este turno. */
   adjuntos?: Adjunto[]
+  /** El agente pidió aclarar la pregunta antes de responder. */
+  aclaracion?: Aclaracion
   fallido?: boolean
 }
 

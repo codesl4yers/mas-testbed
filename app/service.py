@@ -12,6 +12,7 @@ import httpx
 
 from app.adjuntos import AlmacenAdjuntos, TextoExtraido
 from app.contracts import (
+    BloqueAclaracion,
     BloqueEvaluacion,
     BloqueMetadata,
     BloqueSesion,
@@ -45,6 +46,17 @@ from app.conversation.window import (
     seleccionar_ventana,
 )
 from app.model_client import ModelClient, ModelResult, parse_json_object
+from app.planificador import (
+    ANEXO_AGENTE_RAG,
+    PROMPT_PLANIFICADOR,
+    Accion,
+    Aclaracion,
+    EstadoCiclo,
+    leer_accion,
+    render_planificador,
+    seleccionar_evidencia,
+    texto_aclaracion,
+)
 from app.retrieval import RetrievalIndex
 from app.settings import Settings
 from app.trace import BudgetExceeded, TraceContext, ahora, usd
@@ -135,6 +147,21 @@ RESPUESTA_FUERA_DE_ALCANCE = (
 )
 RESPUESTA_SIN_CONTEXTO = "No encontre evidencia suficiente en la base documental."
 
+
+def respuesta_sin_contexto_agente(consultas: list[str]) -> str:
+    """Sin evidencia tras varias busquedas: decir que se intento y como seguir."""
+    if not consultas:
+        return RESPUESTA_SIN_CONTEXTO
+    buscadas = ", ".join(f"«{c}»" for c in consultas[:5])
+    return (
+        f"No encontre evidencia suficiente en la base documental. Busque {buscadas}. "
+        "Puedes acotar la pregunta con el tema, el pais o el periodo que te interesa, o "
+        "preguntar por alguno de los fenomenos del corpus: inteligencia artificial en "
+        "entornos militares, seguridad espacial y orbita baja terrestre, o dinamicas "
+        "territoriales en America Latina."
+    )
+
+
 # Mensajes de error visibles. No llevan detalle tecnico: el diagnostico va a la
 # traza, no a la respuesta (Bloque C).
 MENSAJES_DE_ERROR = {
@@ -190,6 +217,9 @@ class AgentService:
         self.store: SessionStore = store or NullSessionStore()
         self.responses: OrderedDict[str, ChatResponse] = OrderedDict()
         self.traces: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        # Aclaraciones que esperan respuesta, por session_id. Viven en el
+        # servidor: el cliente solo manda su respuesta, nunca el contexto.
+        self.aclaraciones: OrderedDict[str, Aclaracion] = OrderedDict()
         self._ultima_purga = time.monotonic()
 
     def list_traces(self, limit: int = 20) -> list[dict[str, Any]]:
@@ -285,13 +315,22 @@ class AgentService:
         # La tool del Orquestador corre antes de la decision: lo que trae el
         # archivo puede ser justo lo que decide el enrutamiento.
         adjuntos = self._leer_adjuntos(trace, tools, request)
+        # Respuesta a una aclaracion que pidio el agente en el turno anterior.
+        pendiente = self._tomar_aclaracion(request) if self.settings.agente_autonomo else None
+        # El Orquestador juzga la intencion completa: la respuesta suelta
+        # («America Latina») no dice nada sin la pregunta que la origino.
+        para_orquestador = (
+            f"{pendiente.pregunta_original}\n(Aclaracion del usuario: {normalized})"
+            if pendiente is not None else normalized
+        )
 
         turno: TurnoEnCurso | None = trace.turno_conversacional
         if turno is not None:
             await self._cargar_historial(turno)
-            repetida = await self._repeticion_exacta(trace, request, started, turno)
-            if repetida is not None:
-                return repetida
+            if pendiente is None:
+                repetida = await self._repeticion_exacta(trace, request, started, turno)
+                if repetida is not None:
+                    return repetida
             await self._compactar_si_toca(trace, turno)
         con_historial = turno is not None and turno.con_historial
 
@@ -299,12 +338,12 @@ class AgentService:
             system = f"{ORCHESTRATOR_PROMPT}\n\n{ANEXO_CONTEXTO_ORQUESTADOR}"
             user = render_historial(
                 turno.resumen, turno.resumen_hasta, turno.ventana,
-                self.settings.historial_extracto_chars, normalized,
+                self.settings.historial_extracto_chars, para_orquestador,
             )
             max_tokens = self.settings.max_tokens_orquestador_contexto
         else:
             # Sin historial, exactamente lo de siempre (prueba de invarianza).
-            system, user, max_tokens = ORCHESTRATOR_PROMPT, normalized, self.settings.max_tokens_orquestador
+            system, user, max_tokens = ORCHESTRATOR_PROMPT, para_orquestador, self.settings.max_tokens_orquestador
 
         if adjuntos:
             system = f"{system}\n\n{ANEXO_ADJUNTOS_ORQUESTADOR}"
@@ -344,6 +383,11 @@ class AgentService:
             )
             return await self._finish(trace, response)
 
+        if self.settings.agente_autonomo:
+            return await self._ciclo_autonomo(
+                trace, request, tools, started, normalized, decision, turno, adjuntos, pendiente
+            )
+
         if con_historial:
             return await self._responder_con_historial(
                 trace, request, tools, started, normalized, decision, turno, adjuntos
@@ -357,6 +401,233 @@ class AgentService:
         return await self._generar(
             trace, request, tools, started, normalized, fragments, adjuntos=adjuntos
         )
+
+    # --- agente autonomo -----------------------------------------------------------
+
+    def _tomar_aclaracion(self, request: ChatRequest) -> Aclaracion | None:
+        """Saca la aclaracion pendiente de la sesion, si sigue vigente.
+
+        Se consume siempre: si el usuario no la contesta en este turno, el
+        agente no la vuelve a arrastrar al siguiente.
+        """
+        if request.session_id is None:
+            return None
+        pendiente = self.aclaraciones.pop(str(request.session_id), None)
+        if pendiente is None:
+            return None
+        if time.monotonic() - pendiente.creada > self.settings.aclaracion_vida_s:
+            return None
+        return pendiente
+
+    async def _ciclo_autonomo(
+        self,
+        trace: TraceContext,
+        request: ChatRequest,
+        tools: list[ToolLlamada],
+        started: float,
+        pregunta: str,
+        decision: dict[str, Any],
+        turno: TurnoEnCurso | None,
+        adjuntos: list[TextoExtraido],
+        pendiente: Aclaracion | None,
+    ) -> ChatResponse:
+        """El Agente RAG decide paso a paso: buscar, responder o preguntar.
+
+        Cada vuelta es una llamada de planificacion; las busquedas las propone
+        el agente ya reformuladas. El esfuerzo del RAG fija cuantas vueltas hay,
+        y el tope de USD 0,50 por turno sigue mandando sobre todo.
+        """
+        con_historial = turno is not None and turno.con_historial
+        estado = EstadoCiclo(pregunta=pregunta)
+        if pendiente is not None:
+            estado.pregunta = pendiente.pregunta_original
+            estado.aclaracion = pendiente
+            estado.respuesta_aclaracion = pregunta
+        vueltas = self.settings.vueltas_agente
+
+        previas: list[Turno] = []
+        reutilizados: list[FragmentoRecuperado] = []
+        if con_historial:
+            contexto = validar_contexto(decision, turno.ventana, pregunta)
+            turno.modo = contexto.modo
+            turno.turnos_referidos = list(contexto.turnos)
+            turno.consulta_busqueda = contexto.consulta_busqueda
+            previas = [t for t in turno.ventana if t.orden in contexto.turnos]
+            if contexto.modo == "repetir" and pendiente is None:
+                trace.agente = self._resumen_agente(estado, vueltas, "repeticion")
+                repetida = await self._responder_repeticion(trace, request, started, turno, previas[0])
+                if repetida is not None:
+                    return repetida
+                trace.agente = None
+                turno.modo, turno.turnos_referidos, turno.turno_origen, previas = "nueva", [], None, []
+            if turno.modo in ("reutilizar", "mixta"):
+                reutilizados = self._rehidratar(previas)
+                if not reutilizados:
+                    turno.modo, turno.turnos_referidos, previas = "nueva", [], []
+                estado.agregar(reutilizados)
+            elif turno.modo == "repetir":
+                turno.modo = "nueva"
+            estado.sugerida = contexto.consulta_busqueda
+            estado.contexto = render_historial(
+                turno.resumen, turno.resumen_hasta, turno.ventana,
+                self.settings.historial_extracto_chars, pregunta,
+            )
+        if adjuntos:
+            estado.ficha_adjuntos = render_adjuntos(adjuntos, solo_ficha=True)
+
+        # Preguntar exige una sesion a la que volver, y no se pregunta dos veces
+        # seguidas: quien ya aclaro recibe una respuesta, no otra pregunta.
+        puede_preguntar = request.session_id is not None and pendiente is None
+        elegidos: tuple[int, ...] = ()
+        for vuelta in range(1, vueltas + 1):
+            # Se pregunta para no buscar a ciegas, no despues de haber encontrado
+            # algo: con evidencia en la mano, lo util es responder con ella.
+            preguntar_ahora = puede_preguntar and not estado.acumulados
+            try:
+                resultado = await self._call_model(
+                    trace,
+                    agente="agente_rag",
+                    system=PROMPT_PLANIFICADOR,
+                    user=render_planificador(estado, vuelta, vueltas, preguntar_ahora),
+                    max_tokens=self.settings.max_tokens_planificador,
+                    purpose="planner",
+                    intento=vuelta,
+                    parametros={"skill": "planificacion", "vuelta": vuelta},
+                )
+            except BudgetExceeded:
+                # Sin margen para pensar mas: se responde con lo reunido. Si
+                # tampoco alcanza para redactar, esa llamada lo dira.
+                trace.status = "iniciada"
+                break
+            try:
+                bruto: Any = parse_json_object(resultado.text)
+            except ValueError:
+                bruto = None
+            accion = leer_accion(bruto, estado, puede_preguntar=preguntar_ahora)
+            if accion.interpretacion:
+                estado.interpretacion = accion.interpretacion
+            estado.pasos.append(_paso(vuelta, accion))
+            if accion.corregida:
+                trace.errors.append(
+                    {"code": "planificador_corregido", "message": accion.corregida, "retryable": False}
+                )
+            if accion.tipo == "preguntar":
+                return await self._aclarar(trace, request, tools, started, estado, accion, turno, vueltas)
+            if accion.tipo == "responder":
+                elegidos = accion.evidencia
+                break
+            for consulta in accion.consultas:
+                nuevos = self._buscar(trace, tools, consulta)
+                estado.ejecutadas.append(consulta)
+                estado.resultados.append((consulta, estado.agregar(nuevos)))
+
+        fragments = seleccionar_evidencia(
+            estado, elegidos, reutilizados,
+            self.settings.k_contexto, self.settings.max_fragmentos_por_documento,
+        )
+        interpretada = estado.interpretada()
+        if turno is not None:
+            turno.consulta_busqueda = interpretada[:500]
+        pregunta_rag = pregunta
+        if pendiente is not None:
+            pregunta_rag = f"{pendiente.pregunta_original}\n(Aclaracion del usuario: {pregunta})"
+
+        if not fragments and not any(a.tiene_texto for a in adjuntos):
+            trace.agente = self._resumen_agente(estado, vueltas, "sin_contexto")
+            return await self._sin_contexto(
+                trace, request, tools, started, texto=respuesta_sin_contexto_agente(estado.ejecutadas)
+            )
+        if fragments:
+            self._registrar_seleccion(trace, tools, estado, fragments)
+        trace.agente = self._resumen_agente(estado, vueltas, "respuesta")
+        return await self._generar(
+            trace, request, tools, started, pregunta_rag, fragments,
+            historial=turno if con_historial else None, previas=previas,
+            reutilizados=reutilizados, adjuntos=adjuntos, interpretada=interpretada,
+        )
+
+    async def _aclarar(
+        self,
+        trace: TraceContext,
+        request: ChatRequest,
+        tools: list[ToolLlamada],
+        started: float,
+        estado: EstadoCiclo,
+        accion: Accion,
+        turno: TurnoEnCurso | None,
+        vueltas: int,
+    ) -> ChatResponse:
+        """Ejecuta `preguntar_usuario`: el turno termina con una pregunta."""
+        parametros = {"pregunta": accion.pregunta, "opciones": list(accion.opciones)}
+        trace.agregar_tool(
+            parametros, 0, 0, nombre="preguntar_usuario", resumen={"opciones": len(accion.opciones)},
+        )
+        tools.append(
+            ToolLlamada(
+                name="preguntar_usuario",
+                input_parameters=parametros,
+                output="esperando la respuesta del usuario",
+            )
+        )
+        self.aclaraciones[str(request.session_id)] = Aclaracion(
+            pregunta_original=estado.pregunta,
+            pregunta_agente=accion.pregunta,
+            opciones=accion.opciones,
+            consultas=tuple(estado.ejecutadas),
+            creada=time.monotonic(),
+        )
+        _recortar(self.aclaraciones)
+        if turno is not None:
+            turno.aclaracion = True
+        trace.agente = self._resumen_agente(estado, vueltas, "aclaracion")
+        trace.status = "ok"
+        response = self._response(
+            trace, request.input, texto_aclaracion(accion), [], list(tools), started,
+            estado="aclaracion",
+        )
+        response.metadata.aclaracion = BloqueAclaracion(
+            pregunta=accion.pregunta, opciones=list(accion.opciones)
+        )
+        return await self._finish(trace, response)
+
+    def _registrar_seleccion(
+        self,
+        trace: TraceContext,
+        tools: list[ToolLlamada],
+        estado: EstadoCiclo,
+        fragments: list[FragmentoRecuperado],
+    ) -> None:
+        """Ejecuta `seleccionar_evidencia`: la evidencia final de varias busquedas.
+
+        Su salida va en el mismo orden que `retrieval_context`, que es lo que
+        permite a la interfaz enlazar cada cita con su fragmento.
+        """
+        parametros = {
+            "consultas": list(estado.ejecutadas),
+            "candidatos": len(estado.acumulados),
+            "k_contexto": self.settings.k_contexto,
+        }
+        trace.agregar_tool(parametros, len(fragments), 0, nombre="seleccionar_evidencia")
+        tools.append(
+            ToolLlamada(
+                name="seleccionar_evidencia",
+                input_parameters=parametros,
+                output=json.dumps([_registro(f) for f in fragments], ensure_ascii=False),
+            )
+        )
+
+    @staticmethod
+    def _resumen_agente(estado: EstadoCiclo, vueltas: int, desenlace: str) -> dict[str, Any]:
+        return {
+            "vueltas_maximas": vueltas,
+            "pasos": list(estado.pasos),
+            "consultas": list(estado.ejecutadas),
+            "pregunta_interpretada": (
+                estado.interpretada()[:500] if estado.interpretacion or estado.ejecutadas else None
+            ),
+            "aclaracion_recibida": estado.aclaracion is not None,
+            "desenlace": desenlace,
+        }
 
     # --- historial ----------------------------------------------------------------
 
@@ -616,21 +887,7 @@ class AgentService:
             ToolLlamada(
                 name="buscar_corpus",
                 input_parameters={"query": consulta, **parametros},
-                output=json.dumps(
-                    [
-                        {
-                            "chunk_id": fragment.chunk_id,
-                            "doc_id": fragment.doc_id,
-                            "fuente": fragment.fuente,
-                            "pagina": fragment.pagina,
-                            "score": round(fragment.score, 6),
-                            "fenomeno": fragment.fenomeno,
-                            "formato": fragment.formato,
-                        }
-                        for fragment in fragments
-                    ],
-                    ensure_ascii=False,
-                ),
+                output=json.dumps([_registro(fragment) for fragment in fragments], ensure_ascii=False),
             )
         )
         return fragments
@@ -648,6 +905,7 @@ class AgentService:
         previas: list[Turno] | None = None,
         reutilizados: list[FragmentoRecuperado] | None = None,
         adjuntos: list[TextoExtraido] | None = None,
+        interpretada: str | None = None,
     ) -> ChatResponse:
         """Redacta con la evidencia; con reformulación, puede buscar una vez más.
 
@@ -655,11 +913,13 @@ class AgentService:
         sustenta la pregunta (plan §8). Hay como mucho un reintento, y el
         centinela nunca llega a la respuesta. ``historial`` activa los prompts
         con contexto; sin él, los prompts son exactamente los de siempre.
+        ``interpretada`` llega del agente autónomo, que ya buscó cuanto quiso:
+        con ella no hay reformulación correctiva.
         """
         previas = previas or []
         reutilizados = reutilizados or []
         adjuntos = adjuntos or []
-        permitir = self.settings.reformulacion_activa
+        permitir = self.settings.reformulacion_activa and interpretada is None
         trace.reformulacion = {"activa": permitir, "ocurrio": False,
                                "consulta_reformulada": None, "motivo": None}
         ejecutadas = [pregunta]
@@ -668,7 +928,7 @@ class AgentService:
 
         resultado = await self._llamar_rag(
             trace, pregunta, fragments, reformular=permitir, intento=1, historial=historial,
-            previas=previas, adjuntos=adjuntos,
+            previas=previas, adjuntos=adjuntos, interpretada=interpretada,
         )
         pidio, consulta = leer_reformulacion(resultado.text)
         if pidio:
@@ -734,6 +994,7 @@ class AgentService:
         historial: TurnoEnCurso | None = None,
         previas: list[Turno] | None = None,
         adjuntos: list[TextoExtraido] | None = None,
+        interpretada: str | None = None,
     ) -> ModelResult:
         adjuntos = adjuntos or []
         evidence = "\n\n".join(
@@ -747,13 +1008,25 @@ class AgentService:
             partes.append(ANEXO_ADJUNTOS_RAG)
         if reformular:
             partes.append(ANEXO_REFORMULACION)
+        if interpretada is not None:
+            partes.append(ANEXO_AGENTE_RAG)
         system = "\n\n".join(partes)
 
         # Los adjuntos van antes que la evidencia del corpus: son lo que el
         # usuario acaba de poner delante, y es sobre lo que pregunta.
         bloque_adjuntos = f"ADJUNTOS:\n{render_adjuntos(adjuntos)}\n\n" if adjuntos else ""
 
-        if historial is None:
+        if interpretada is not None:
+            bloques = [f"PREGUNTA:\n{pregunta}"]
+            if interpretada != pregunta:
+                bloques.append(f"PREGUNTA INTERPRETADA:\n{interpretada}")
+            if previas:
+                bloques.append(f"RESPUESTAS PREVIAS:\n{render_respuestas_previas(previas)}")
+            if adjuntos:
+                bloques.append(f"ADJUNTOS:\n{render_adjuntos(adjuntos)}")
+            bloques.append(f"EVIDENCIA:\n{evidence}")
+            user = "\n\n".join(bloques)
+        elif historial is None:
             user = f"PREGUNTA:\n{pregunta}\n\n{bloque_adjuntos}EVIDENCIA:\n{evidence}"
         else:
             bloques = [f"PREGUNTA:\n{pregunta}"]
@@ -781,11 +1054,10 @@ class AgentService:
         request: ChatRequest,
         tools: list[ToolLlamada],
         started: float,
+        texto: str = RESPUESTA_SIN_CONTEXTO,
     ) -> ChatResponse:
         trace.status = "sin_contexto"
-        response = self._response(
-            trace, request.input, RESPUESTA_SIN_CONTEXTO, [], list(tools), started
-        )
+        response = self._response(trace, request.input, texto, [], list(tools), started)
         return await self._finish(trace, response)
 
     async def _call_model(
@@ -901,6 +1173,11 @@ class AgentService:
         `persistido=false` (plan §12.3).
         """
         estado_turno = trace.status if trace.status in ESTADOS_TURNO else "error"
+        if turno.aclaracion:
+            # Una pregunta del agente entra a la ventana (el siguiente turno la
+            # necesita para entenderse) pero no es evidencia ni se repite: el
+            # esquema de la base no tiene un estado propio para ella.
+            estado_turno = "sin_contexto"
         repetir = turno.modo == "repetir" and turno.turno_origen is not None
         con_evidencia = estado_turno == "ok"
         contenido = ContenidoTurno(
@@ -976,6 +1253,32 @@ class AgentService:
             await self.store.purgar(self.settings.historial_retencion_dias)
         except Exception as error:
             log.warning("no se pudo purgar sesiones vencidas: %s", error)
+
+
+def _registro(fragment: FragmentoRecuperado) -> dict[str, Any]:
+    """Un fragmento tal como lo declaran las tools, sin su texto."""
+    return {
+        "chunk_id": fragment.chunk_id,
+        "doc_id": fragment.doc_id,
+        "fuente": fragment.fuente,
+        "pagina": fragment.pagina,
+        "score": round(fragment.score, 6),
+        "fenomeno": fragment.fenomeno,
+        "formato": fragment.formato,
+    }
+
+
+def _paso(vuelta: int, accion: Accion) -> dict[str, Any]:
+    paso: dict[str, Any] = {"vuelta": vuelta, "accion": accion.tipo, "corregida": accion.corregida}
+    if accion.interpretacion:
+        paso["interpretacion"] = accion.interpretacion
+    if accion.consultas:
+        paso["consultas"] = list(accion.consultas)
+    if accion.evidencia:
+        paso["evidencia"] = list(accion.evidencia)
+    if accion.razon:
+        paso["razon"] = accion.razon[:500]
+    return paso
 
 
 def leer_reformulacion(texto: str) -> tuple[bool, str]:

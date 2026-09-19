@@ -313,7 +313,7 @@ async function consultarAgente(
             estado({
               fase: 'pensando',
               agente: 'agente_rag',
-              detalle: 'Recuperando evidencia del corpus y redactando la respuesta',
+              detalle: 'Interpretando la pregunta, buscando evidencia y redactando la respuesta',
             }),
           ),
         900,
@@ -345,9 +345,11 @@ async function consultarAgente(
   const agente = respuesta.metadata.agentes_invocados.at(-1) ?? 'orquestador'
 
   if (hallazgos.length > 0) {
-    const parametros = respuesta.evaluacion.tools_called.find(
-      (t) => t.name === HERRAMIENTA_RECUPERACION,
-    )?.input_parameters
+    // Con el agente autónomo hay varias búsquedas: la última es la mejor
+    // lectura que hizo de la pregunta.
+    const parametros = respuesta.evaluacion.tools_called
+      .filter((t) => t.name === HERRAMIENTA_RECUPERACION)
+      .at(-1)?.input_parameters
     alCambiarEstado(
       estado({
         fase: 'buscando',

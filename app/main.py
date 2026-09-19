@@ -15,7 +15,12 @@ from fastapi.responses import JSONResponse
 from app.adjuntos import extraccion
 from app.agent_card import construir_ficha
 from app.contracts import ChatRequest, ChatResponse
-from app.conversation.store import NullSessionStore, PostgresSessionStore, SessionStore
+from app.conversation.store import (
+    MemorySessionStore,
+    NullSessionStore,
+    PostgresSessionStore,
+    SessionStore,
+)
 from app.model_client import ModelClient
 from app.retrieval import RetrievalIndex
 from app.service import AgentService
@@ -41,6 +46,8 @@ async def abrir_historial(
     motivo = settings.motivo_historial_no_disponible()
     if motivo:
         return NullSessionStore(), {"activo": True, "estado": "no_disponible", "error": motivo}
+    if settings.historial_almacen == "memoria":
+        return MemorySessionStore(), {"activo": True, "estado": "listo", "error": None, "almacen": "memoria"}
     store = PostgresSessionStore(settings.postgres_dsn)
     try:
         await asyncio.to_thread(store.abrir, timeout)
@@ -117,6 +124,9 @@ async def health(request: Request) -> JSONResponse:
                 "presupuesto_usd_por_turno": "0.500000",
                 "reformulacion": settings.reformulacion_activa,
                 "filtro_ruido": settings.filtrar_ruido,
+                "agente_autonomo": settings.agente_autonomo,
+                "esfuerzo_rag": settings.esfuerzo_rag,
+                "vueltas_agente": settings.vueltas_agente,
                 "ocr": _estado_ocr(),
                 "max_adjunto_mb": settings.max_adjunto_bytes // (1024 * 1024),
             },

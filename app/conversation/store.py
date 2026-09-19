@@ -6,6 +6,10 @@ eventos por defecto de Windows, y aquí las operaciones son de milisegundos.
 Las transacciones son cortas; nunca quedan abiertas durante una llamada al
 modelo.
 
+`MemorySessionStore` guarda la misma cadena en el proceso: sirve donde no hay
+PostgreSQL (el contenedor del Reto 2) a cambio de perder el historial al
+reiniciar.
+
 `NullSessionStore` es el almacén cuando el historial está apagado o la base no
 responde: no guarda nada y todo turno se atiende sin estado.
 """
@@ -14,6 +18,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from collections import OrderedDict
+from dataclasses import replace
 from typing import Any, Protocol
 from uuid import UUID, uuid4
 
@@ -66,6 +73,91 @@ class NullSessionStore:
 
     async def purgar(self, dias: int) -> int:
         return 0
+
+    async def cerrar(self) -> None:
+        return None
+
+
+# Tope de sesiones que guarda el almacén en memoria: al pasarlo se descarta la
+# menos usada. Acota la memoria del proceso sin depender de la purga por días.
+MAX_SESIONES_EN_MEMORIA = 2000
+
+
+class MemorySessionStore:
+    """Historial en el proceso: mismo protocolo y misma cadena que PostgreSQL.
+
+    Un solo worker de uvicorn atiende todas las peticiones en un mismo bucle de
+    eventos, y ninguna operación cede el control a mitad: no hace falta cerrojo.
+    """
+
+    disponible = True
+
+    def __init__(self, *, max_sesiones: int = MAX_SESIONES_EN_MEMORIA):
+        self._max_sesiones = max_sesiones
+        self._sesiones: OrderedDict[UUID, Sesion] = OrderedDict()
+        self._turnos: dict[UUID, list[Turno]] = {}
+        self._usada: dict[UUID, float] = {}
+
+    def _tocar(self, sesion_id: UUID) -> Sesion:
+        sesion = self._sesiones.get(sesion_id)
+        if sesion is None:
+            sesion = Sesion(sesion_id, None, 0, 0, None, 0, None)
+            self._sesiones[sesion_id] = sesion
+            self._turnos[sesion_id] = []
+        self._sesiones.move_to_end(sesion_id)
+        self._usada[sesion_id] = time.time()
+        while len(self._sesiones) > self._max_sesiones:
+            vieja, _ = self._sesiones.popitem(last=False)
+            self._turnos.pop(vieja, None)
+            self._usada.pop(vieja, None)
+        return sesion
+
+    async def cargar(self, sesion_id: UUID) -> EstadoSesion:
+        creada = sesion_id not in self._sesiones
+        sesion = self._tocar(sesion_id)
+        turnos = [t for t in self._turnos[sesion_id] if t.orden > sesion.resumen_hasta]
+        return EstadoSesion(sesion, tuple(turnos[-MAX_TURNOS_CARGADOS:]), creada=creada)
+
+    async def buscar_repeticion(self, sesion_id: UUID, pregunta_hash: bytes) -> list[Turno]:
+        return [
+            t for t in reversed(self._turnos.get(sesion_id, []))
+            if t.contenido.pregunta_norm_sha256 == pregunta_hash and t.estado in {"ok", "bloqueada"}
+        ][:5]
+
+    async def anexar(self, sesion_id: UUID, contenido: ContenidoTurno, clave: bytes) -> Turno | None:
+        sesion = self._tocar(sesion_id)
+        turnos = self._turnos[sesion_id]
+        if any(t.contenido.request_id == contenido.request_id for t in turnos):
+            return None  # idempotencia: el request_id ya tiene su turno
+        orden = sesion.turnos + 1
+        firma = hash_turno(clave, sesion_id, orden, sesion.hash_cabeza, contenido)
+        turno = Turno(orden, contenido, sesion.hash_cabeza, firma)
+        turnos.append(turno)
+        self._sesiones[sesion_id] = replace(sesion, hash_cabeza=firma, turnos=orden)
+        return turno
+
+    async def guardar_resumen(
+        self, sesion_id: UUID, resumen_hasta_previo: int, resumen: str, resumen_hasta: int, firma: bytes
+    ) -> bool:
+        sesion = self._sesiones.get(sesion_id)
+        if sesion is None or sesion.resumen_hasta != resumen_hasta_previo:
+            return False
+        self._sesiones[sesion_id] = replace(
+            sesion, resumen=resumen, resumen_hasta=resumen_hasta, resumen_hmac=firma,
+            compactaciones=sesion.compactaciones + 1,
+        )
+        # Lo ya resumido no se vuelve a leer: se suelta para no crecer sin fin.
+        self._turnos[sesion_id] = [t for t in self._turnos[sesion_id] if t.orden > resumen_hasta]
+        return True
+
+    async def purgar(self, dias: int) -> int:
+        limite = time.time() - dias * 86400
+        vencidas = [sid for sid, usada in self._usada.items() if usada < limite]
+        for sid in vencidas:
+            self._sesiones.pop(sid, None)
+            self._turnos.pop(sid, None)
+            self._usada.pop(sid, None)
+        return len(vencidas)
 
     async def cerrar(self) -> None:
         return None

@@ -60,6 +60,17 @@ class BloqueSesion(BaseModel):
     sugerir_nuevo_chat: bool
 
 
+class BloqueAclaracion(BaseModel):
+    """Pregunta del agente al usuario (tool `preguntar_usuario`).
+
+    La interfaz pinta ``opciones`` como botones; elegir una, o escribir otra
+    cosa, es la respuesta. Solo existe cuando el agente pidió aclarar.
+    """
+
+    pregunta: str
+    opciones: list[str]
+
+
 class BloqueMetadata(BaseModel):
     trace_id: UUID
     request_id: UUID
@@ -72,16 +83,18 @@ class BloqueMetadata(BaseModel):
     costo_usd: str
     modo_simulado: bool
     sesion: BloqueSesion | None = None
+    aclaracion: BloqueAclaracion | None = None
 
     @model_serializer(mode="wrap")
     def _sin_sesion_nula(
         self, handler: SerializerFunctionWrapHandler, info: SerializationInfo
     ) -> dict[str, Any]:
-        # Sin sesión la clave no se serializa: la respuesta al evaluador
-        # conserva exactamente las claves de siempre.
+        # Sin sesión (ni aclaración) la clave no se serializa: la respuesta al
+        # evaluador conserva exactamente las claves de siempre.
         datos = handler(self)
-        if datos.get("sesion") is None:
-            datos.pop("sesion", None)
+        for clave in ("sesion", "aclaracion"):
+            if datos.get(clave) is None:
+                datos.pop(clave, None)
         return datos
 
 
