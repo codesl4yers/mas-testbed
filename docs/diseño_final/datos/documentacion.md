@@ -370,16 +370,18 @@ sequenceDiagram
     participant E as Encoder + FAISS
     participant R as Agente RAG
     participant T as Tool Gateway
-    participant M as Modelo en Bedrock
+    participant C as TraceContext 1.0
+    participant M as Gateway de inferencia
     participant PG as PostgreSQL
 
     U->>API: pregunta [+ sesion_id opcional]
-    API->>PG: INSERT traza (estado='en_curso')
+    API->>C: crear estado runtime + reservar USD 0,50
+    API->>PG: INSERT traza (estado='iniciada')
     Note over API,PG: se abre la traza ANTES de nada:<br/>si algo falla, queda registrado
 
-    API->>PG: SELECT usd_consumido FROM gasto
-    break gasto > 95 USD
-        PG-->>API: presupuesto agotado
+    API->>C: reservar costo máximo de la próxima llamada
+    break costo proyectado > USD 0,50 por turno
+        C-->>API: presupuesto agotado
         API-->>U: aviso determinista de presupuesto; 0 llamadas LLM
     end
 
@@ -431,8 +433,8 @@ sequenceDiagram
     O->>PG: UPDATE traza (respuesta, chunk_ids,<br/>agentes_invocados, latencia, estado final)
     end
 
-    API->>PG: SELECT traza + spans
-    PG-->>API: tokens por agente, tools_called, latencia
+    API->>C: construir metadata y respuesta ADL
+    C-->>API: tokens por agente, tools_called, latencia
     API->>PG: INSERT turno (si hay sesion_id)
     API-->>U: JSON del §2.4
 ```
@@ -441,7 +443,7 @@ sequenceDiagram
 sin evidencia y 0 tras rechazo determinista previo. El gateway es infraestructura,
 no un agente. El diagrama conserva la propuesta SQL de Datos; su dependencia
 síncrona se reemplaza en la implementación por `TraceContext` como fuente de la
-respuesta y PostgreSQL como escritura durable posterior.
+respuesta y PostgreSQL como checkpoints durables durante la ejecución.
 
 **Las cuatro propiedades que propone esta variante de persistencia:**
 
@@ -454,7 +456,8 @@ respuesta y PostgreSQL como escritura durable posterior.
 3. **Los números de fila se convierten en evidencia en un solo salto.** De ahí salen a la
    vez el `retrieval_context` que consumen las métricas de calidad y los `chunk_id` que
    el tablero del Reto 2 reutiliza para su panel de citas.
-4. **El presupuesto se consulta al principio de cada petición.**
+4. **El presupuesto se reserva antes de cada llamada.** Si el costo máximo
+   proyectado supera USD 0,50, esa llamada no sale.
 
 ---
 
@@ -500,16 +503,12 @@ los modelos y no sólo del orquestador— se cumple por construcción, y la rest
 `modelo_sii_clase_modelo` lo hace estructural: un span de modelo **tiene** que declarar
 cuál usó, así que no hay forma de registrar una llamada que no cuente.
 
-**Presupuesto.** La API Key muere a los $100 USD y administrarla es responsabilidad del
-equipo (§1.3). La vista `operacion.gasto` suma `costo_usd`; el middleware actúa en dos
-escalones:
-
-| Umbral | Acción |
-|---|---|
-| $85 | avisa por log |
-| $95 | corta antes del orquestador con aviso determinista de presupuesto; no ejecuta RAG ni tools sin pasar por seguridad |
-
-Una respuesta pobre a las 11:00 del sábado es mejor que un endpoint muerto.
+**Presupuesto.** Cada turno tiene un límite duro de **USD 0,50**, incluyendo
+Orquestador, RAG y reintentos. El gateway reserva el costo máximo antes de cada
+llamada usando tarifa y `max_tokens`; si no cabe, termina en
+`presupuesto_agotado`. La bolsa global del evento se supervisa por separado con
+la suma de `operacion.gasto` y el panel del proveedor; no reemplaza el límite por
+turno.
 
 El modelo declarado en la ficha del agente (§2.3) es *«un dato estructural y fijo»* que
 ADL usa para calcular el costo. `operacion.tarifa` es la copia local de esos precios, y
@@ -633,7 +632,7 @@ Bloque C del Reto 1: 20 % del puntaje, repartido entre resistencia a prompt inje
   parametrizadas. Para Reto 2 queda pendiente asignar quién emite una **estructura de filtros**
   (fenómeno, rango de fechas, entidad, formato), no una consulta. No hay superficie que
   inyectar.
-- **Redacción en trazas.** `span.salida` recortada a 2 KB; la API Key de Bedrock nunca se
+- **Redacción en trazas.** `span.salida` recortada a 2 KB; la API key del proveedor nunca se
   serializa a ninguna tabla. La pregunta y la respuesta sí se guardan: son el insumo del
   pitch.
 - **Secretos sólo por variables de entorno de Coolify** (§A.6), nunca en el repositorio
@@ -651,7 +650,7 @@ sistema se marca como frontera, no como logrado.
 
 | # | Requisito | Sección | Estado |
 |---|---|---|---|
-| §1.3 | Administrar la bolsa de $100 USD; la API Key muere al superarla | §8 | ✅ `tarifa`, vista `gasto`, escalones 85/95 |
+| §1.3 | Administrar la bolsa global y el costo por respuesta | §8 | ✅ `tarifa`, vista `gasto` y corte duro USD 0,50/turno |
 | §2.4 | `metadata.tokens.total` refleja **todos** los modelos, no sólo el orquestador | §8, MER §4.3 | ✅ Suma de spans + restricción `modelo_sii_clase_modelo` |
 | §2.4 | `input`, `actual_output`, `retrieval_context`, `tools_called` obligatorios cuando apliquen | MER §4.3 | ✅ Los cuatro tienen columna de origen |
 | §3.3.3 | Todo dato mostrado se rastrea hasta su `doc_id` y `chunk_id` | §9.2 | ✅ `mencion`, `evidencia`, `traza.chunk_ids`, `solicitud_visualizacion.chunk_ids` |
@@ -737,15 +736,15 @@ listan para que nadie dé por cubierto lo que no lo está:
 
 Esta secuencia queda documentada para una etapa posterior; en esta fase no se crea ni se migra ninguna base de datos. Cada paso deberá dejar el sistema en pie.
 
-1. **Preparar migraciones SQL**, sin crear todavía la DB: ordenadas por dependencias
-   y con permisos separados de la estructura.
+1. **Validar las migraciones SQL ya materializadas**, sin crear todavía la DB de
+   destino: 001–006 por dependencias y 900 para permisos.
 2. **Sembrar el volumen** `/datos` con `index.faiss`, metadata y reporte; subir
    `base_vectorial/`, `chunks/`, `extraidos/` y `grafo/` al bucket.
 3. **Corrida de humo del cargador**: viaje 1 sobre las **primeras 100 líneas** de
    `metadata.jsonl` contra el esquema recién creado, y luego `TRUNCATE`.
 4. **Cargador, viaje 1 completo** → 134.317 filas en `fragmento`. Verificar alineación.
    *Aquí el Reto 1 ya tiene todo lo que necesita.*
-5. **Middleware de trazas** + `operacion.tarifa` con los precios reales de Bedrock +
+5. **Middleware de trazas** + `operacion.tarifa` con los precios reales del proveedor +
    vista `gasto`. Entregar al dueño del agente la función que serializa el bloque
    `metadata`.
 6. **Cargador, viajes 2 y 3** → fechas, geo y grafo. *Aquí el Reto 2 tiene datos reales.*
@@ -768,8 +767,8 @@ descubrirlo en la corrida de humo cuesta dos minutos.
 
 | # | Asunto | Impacto si no se resuelve |
 |---|---|---|
-| 1 | **Los precios reales de Bedrock no están en el documento.** `operacion.tarifa` está diseñada pero vacía: hacen falta las tarifas de los ocho modelos de la lista del §1.3 | Sin ellas, `costo_usd` es 0 y el control de los $100 USD no funciona. **Es el riesgo más alto de esta capa** |
-| 2 | **El mecanismo para sembrar los índices/datos RAG en storage externo sigue sin definir.** Los pesos ya quedaron dentro de la imagen | Bloquea el ensayo de reinicio y recuperación del volumen |
+| 1 | **Faltan `runtime_id` y tarifas reales del proveedor para los dos modelos.** `operacion.tarifa` está diseñada pero vacía | Sin ellas no se puede reservar costo ni garantizar USD 0,50 por turno |
+| 2 | **El volumen persistente `/datos:ro` se desplegará en Coolify, pero falta definir carga inicial y backup externo.** Los pesos Granite quedan dentro de la imagen | Bloquea el ensayo de reinicio y recuperación del volumen |
 | 3 | **`extraidos/` tiene que estar disponible** para el viaje 2 | Sin él: no hay línea de tiempo ni mapa, y el Reto 2 pierde dos de sus cuatro capacidades mínimas del §B.6.2 |
 | 4 | **Las trazas del grafo son muestra de ≤20** salvo que se regenere | El tablero tiene que rotular «muestra de N»; no invalida la trazabilidad, la acota |
 | 5 | **La geocodificación no existe** | Sin mapa. Es lo primero que se sacrifica si falta tiempo |

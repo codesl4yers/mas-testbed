@@ -27,16 +27,14 @@ psutil>=5.9,<7
 # que las versiones van fijadas por línea menor. transformers >= 4.53 no es
 # opcional: ModernBERT necesita una versión reciente (§14.6 del addendum).
 #
-# El tope <5 mantiene abiertos cinco avisos de seguridad cuya corrección exige
-# transformers 5.x. No se sube, y la razón no es pereza: los cinco son fallos
-# al **cargar modelos no confiables**, y aquí se cargan exactamente dos, por SHA
-# fijado. El riesgo real es el contrario — un cambio de versión mayor puede
-# alterar los vectores que produce el encoder, y esos vectores tienen que seguir
-# viviendo en el espacio del índice ya construido. Un índice y una consulta
-# codificados con versiones distintas se degradan sin ningún error visible.
-# Revisar después de la Etapa 2, no antes.
-transformers>=4.57,<5        # AutoTokenizer y AutoConfig del checkpoint
-torch>=2.4,<3                # inferencia en float32; sin CUDA basta
+# La auditoría del 19 sep 2026 encontró ocho avisos en transformers 4.57.6,
+# incluidos RCE y escritura arbitraria. 5.10 es el primer corte que corrige
+# todos los avisos reportados; la segunda auditoría resuelve a 5.17.0 y devuelve
+# cero vulnerabilidades conocidas.
+# El cambio mayor obliga a validar tokenizador y vectores contra el índice antes
+# del despliegue; no autoriza descargar checkpoints distintos a los SHA fijados.
+transformers>=5.10,<6        # AutoTokenizer y AutoConfig del checkpoint
+torch>=2.6,<3                # >=2.6 endurece la carga segura de checkpoints
 sentence-transformers>=5.0,<6  # carga el modelo con su pooling CLS declarado
 faiss-cpu>=1.8,<2            # IndexFlatIP exacto, sin entrenamiento ni aleatoriedad
 numpy>=1.26,<3

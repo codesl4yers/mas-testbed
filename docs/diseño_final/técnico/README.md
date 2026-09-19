@@ -34,7 +34,7 @@ AVX-512 sí, avx512_vnni no
 Es el hecho que más decisiones cierra. **La memoria sobra** —el servicio ronda
 1,7 GB, el 5 % de lo disponible— y **el cómputo no**: dos núcleos a 2,5 GHz dejan
 fuera cualquier cross-encoder (documento 03 §4). Con la recuperación estimada en ~200 ms,
-el presupuesto debe medir las dos llamadas Bedrock: orquestador y RAG.
+el presupuesto debe medir las dos llamadas al servicio de inferencia: orquestador y RAG.
 
 ## Los sistemas que hay que conectar
 
@@ -51,9 +51,9 @@ el presupuesto debe medir las dos llamadas Bedrock: orquestador y RAG.
                         └──┬────────┬───────────┬───┘
                            │        │           │
               ┌────────────▼──┐  ┌──▼────────┐  ▼
-              │ base de       │  │ Bedrock   │  Postgres
+              │ base de       │  │ Gateway   │  Postgres
               │ conocimiento  │  │ (1 punto  │  (trazas,
-              │ (Etapa 1)     │  │  de sal.) │   asíncrono)
+              │ (Etapa 1)     │  │  de sal.) │   checkpoints)
               └───────────────┘  └───────────┘
                index.faiss 394 MiB
                metadata.jsonl 191 MiB
@@ -66,7 +66,7 @@ Cinco fronteras, y cada una tiene su documento:
 |---|---|---|
 | Evaluador ADL ↔ servicio | Contrato inválido: se pierden Bloques A y B enteros | [`02-contratos.md`](02-contratos.md) |
 | Servicio ↔ base de Etapa 1 | Recuperación sin sentido **y sin error visible** | [`03-capa-de-recuperacion.md`](03-capa-de-recuperacion.md) |
-| Servicio ↔ Bedrock | Tokens sin contabilizar → `metadata` falso | [`01-fronteras-y-modulos.md`](01-fronteras-y-modulos.md) |
+| Servicio ↔ inferencia externa | Tokens sin contabilizar → `metadata` falso | [`01-fronteras-y-modulos.md`](01-fronteras-y-modulos.md) |
 | Repo ↔ contenedor | 585 MB de índice que no caben en GitHub | [`04-insumos-y-despliegue.md`](04-insumos-y-despliegue.md) |
 | Pista ↔ pista | Cuatro personas bloqueándose entre sí | [`05-puntos-de-insercion.md`](05-puntos-de-insercion.md) |
 
@@ -85,7 +85,7 @@ Cinco fronteras, y cada una tiene su documento:
 | Decisión | Estado | Dónde |
 |---|---|---|
 | Un solo encoder (granite-311m, 768 dims) | **cerrada** — es lo que hay en `base_vectorial/` | 03 §1 |
-| Cliente Bedrock como único punto de salida | **cerrada** | 01 §3 |
+| Gateway de inferencia como único punto de salida | **cerrada** | 01 §3 |
 | Dos agentes: `orquestador` + `agente_rag` | **cerrada por el equipo** | [Decisión transversal](../ARQUITECTURA_VIGENTE.md) |
 | Skills seguridad + routing en una llamada del orquestador; validadores puros alrededor | **cerrada** | 01 §3, 05 §2 |
 | `retrieval_context` = `metadata["texto"]` literal | **cerrada** | 02 §3 |
@@ -93,9 +93,10 @@ Cinco fronteras, y cada una tiene su documento:
 | **Reranker apagado**; denso + tope 2 frag/doc + `k_contexto` 10 | **cerrada** — 1 s/par en CPU lo hace inviable | 03 §4.8 |
 | **El grafo** | **pospuesta** por decisión del equipo | 03 §6 |
 | Mismo modelo para Orquestador y RAG | **cerrada** — esfuerzo `low` vs. `medium/high` | 02 §5, 04 §6 |
-| Candidatos principales | **cerrada** — bake-off Qwen vs. Llama; ID exacto por confirmar | 04 §6 |
+| Candidatos principales | **cerrada** — Meta Llama 3.3 70B Instruct y Qwen3-Next-80B-A3B; bake-off aplazado | 04 §6 |
 | Pesos versionados en imagen; índices/datos RAG en storage externo | **cerrada** | 04 §2 |
-| `TraceContext` runtime; PostgreSQL durable | **cerrada** | 01 §3, 02 §5 |
+| `TraceContext 1.0` runtime; checkpoints PostgreSQL durables | **cerrada** | 01 §3, 02 §5, [`contrato`](../contratos/TRACE_CONTEXT.md) |
+| Presupuesto por turno | **cerrada** — máximo USD 0,50 | 02 §5, 04 §6 |
 
 ## Lo que este diseño da por sentado
 

@@ -223,7 +223,7 @@ erDiagram
     }
 
     RELACION {
-        bigserial relacion_id PK
+        bigint relacion_id PK "identity"
         text sujeto FK "a entidad"
         text verbo "26 canonicas mas relacionado_con"
         text objeto FK "a entidad"
@@ -294,7 +294,8 @@ erDiagram
         int tokens_entrada "metadata.tokens.input"
         int tokens_salida "metadata.tokens.output"
         int tokens_total "generada - metadata.tokens.total"
-        numeric costo_usd "acumulable contra los 100 USD"
+        numeric presupuesto_usd "máximo 0.500000 por turno"
+        numeric costo_usd "no supera presupuesto_usd"
         int latencia_ms "metadata.latencia_ms"
         text estado "metadata.estado"
         text_array chunk_ids "retrieval_context y trazabilidad"
@@ -303,12 +304,12 @@ erDiagram
     }
 
     SPAN {
-        bigserial span_id PK
+        bigint span_id PK "identity"
         uuid traza_id FK "a traza"
         int orden "secuencia dentro de la traza"
         text clase "modelo o tool"
         text agente "orquestador o agente_rag; skills no son agentes"
-        text modelo FK "a tarifa - nulo si clase es tool"
+        text modelo_runtime_id FK "a tarifa - nulo si clase es tool"
         text proveedor
         text herramienta "tools_called.name"
         jsonb parametros "tools_called.input_parameters"
@@ -321,8 +322,9 @@ erDiagram
     }
 
     TARIFA {
-        text modelo PK "ID Bedrock de Qwen o Llama"
-        text proveedor "openai meta mistral deepseek qwen google"
+        text modelo_runtime_id PK "ID técnico del proveedor"
+        text modelo_nombre "Llama 3.3 70B o Qwen3-Next"
+        text proveedor "gateway efectivo"
         numeric usd_por_millon_entrada
         numeric usd_por_millon_salida
     }

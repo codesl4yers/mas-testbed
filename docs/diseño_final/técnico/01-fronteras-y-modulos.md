@@ -20,7 +20,7 @@ app/
     interno.py             Fragmento, ResultadoRecuperacion, ResultadoAgente
   nucleo/
     traza.py               TraceContext — el único objeto mutable de la request
-    cliente_bedrock.py     el único punto de salida hacia un modelo
+    cliente_modelo.py      gateway único hacia el proveedor de inferencia
     errores.py             excepciones del dominio y su traducción a `estado`
   recuperacion/
     recursos.py            propietario de índice, offsets y encoder
@@ -64,13 +64,14 @@ Tres consecuencias que se pueden verificar de un vistazo:
   que sus dos guardias se prueben sin levantar el servicio.
 - **`recuperacion/` no importa `agentes/`.** La recuperación no sabe quién la
   llama. El RAG accede por `tools/`, con autorización y registro en el gateway.
-  Es lo que deja probarla contra el ground truth de Etapa 1 sin Bedrock.
+  Es lo que deja probarla contra el ground truth de Etapa 1 sin inferencia externa.
 
 ## 3. Las cuatro reglas de frontera
 
-### 3.1 `cliente_bedrock.py` es el único módulo que habla con un modelo
+### 3.1 `cliente_modelo.py` es el único módulo que habla con un modelo
 
-Ningún agente construye un cliente `boto3` propio. La firma lo fuerza:
+Ningún agente construye un SDK de proveedor propio. El adaptador puede usar
+Bedrock u otro endpoint compatible, pero la firma común lo fuerza:
 
 ```python
 async def invocar(
@@ -89,8 +90,8 @@ respuesta se serializa desde la traza, nunca a mano, así que una llamada no
 contabilizada no produce un error — produce un `metadata.tokens.total` que miente
 y el handbook lo marca como requisito obligatorio (§2.4).
 
-Ahí mismo viven el timeout, el reintento y el acumulador de costo estimado
-contra la bolsa de $100.
+Ahí mismo viven el timeout, el reintento, `max_tokens` explícito y la reserva
+de costo. No sale una llamada que pueda llevar el turno por encima de USD 0,50.
 
 ### 3.2 `TraceContext` es el único objeto mutable que cruza la request
 
@@ -101,13 +102,14 @@ Todo lo demás son valores. La traza acumula:
 - el número de llamadas a modelo (`num_interacciones`);
 - el reloj de pared desde que entró la petición.
 
-Se crea en el middleware, antes que nada, y se serializa al final. Nadie la
-construye a mitad de camino.
+Se crea en el middleware, antes que nada, y se serializa en checkpoints. Nadie
+la construye a mitad de camino.
 
 Es el contrato de estado mutable entre Orquestador y RAG durante una petición.
-Vive en la memoria del proceso servidor y desaparece al terminar la ejecución.
-La respuesta se construye desde este objeto; PostgreSQL recibe después la copia
-durable de la traza y sus spans.
+Vive en la memoria del proceso servidor durante la ejecución. La respuesta se
+construye desde este objeto; PostgreSQL conserva checkpoints y el cierre durable
+sin convertirse en la fuente para ensamblar esa respuesta. El contrato completo
+está en [`../contratos/TRACE_CONTEXT.md`](../contratos/TRACE_CONTEXT.md).
 
 ### 3.3 Seguridad: skill del orquestador y validadores deterministas
 
@@ -193,10 +195,10 @@ extensión para Reto 2 sigue pendiente, sin declarar hoy un agente inexistente.
 | Módulo | No puede |
 |---|---|
 | `contratos/` | importar cualquier otro módulo del proyecto |
-| `seguridad/` | importar `agentes/`, `recuperacion/` o `nucleo/cliente_bedrock` |
+| `seguridad/` | importar `agentes/`, `recuperacion/` o `nucleo/cliente_modelo` |
 | `recuperacion/` | importar `agentes/` o `api/`; llamar a un modelo generativo |
-| `agentes/` | construir un cliente de Bedrock; leer variables de entorno directamente |
-| cualquiera | llamar a un modelo sin pasar por `cliente_bedrock.invocar` |
+| `agentes/` | construir clientes de proveedor; leer variables de entorno directamente |
+| cualquiera | llamar a un modelo sin pasar por `cliente_modelo.invocar` |
 
 La última se puede verificar con un `grep` en CI y merece uno: es la única de la
 lista cuyo incumplimiento no produce ningún síntoma visible.

@@ -12,8 +12,9 @@ los fallos de aquí no degradan el puntaje, impiden responder.
 
 ## 1. El problema
 
-Coolify construye la imagen **desde el repositorio privado de GitHub**, con build
-pack `Dockerfile` (§A.3 del handbook). El repositorio no contiene —ni puede
+El estado objetivo es que Coolify construya la imagen **desde el repositorio
+privado de GitHub por SSH**, con build pack `Dockerfile` (§A.3 del handbook).
+La deploy key todavía no está conectada; se hará en una ronda posterior. El repositorio no contiene —ni puede
 contener— la base de conocimiento:
 
 ```
@@ -50,7 +51,10 @@ evento. No da un error claro; da un contenedor que tarda y luego responde mal.
 | Descarga en el arranque | rápido | **muy lento y frágil** | red del evento en el camino crítico |
 | Git LFS | medio | rápido | 1 GB/mes de ancho de banda en el plan gratuito, se agota con los rebuilds |
 
-**Recomendada: pesos en la imagen, datos en un volumen persistente.**
+**Recomendada: pesos del encoder en la imagen, datos en un volumen persistente
+de Coolify montado como `/datos:ro`.** Los modelos generativos de 70B/80B se
+consumen desde un servicio de inferencia externo; no caben ni se despliegan en
+este servidor.
 
 Los pesos se bajan una vez, en el `Dockerfile`, y quedan dentro de la imagen: es
 lo que elimina el arranque en frío con red. Los datos van a un volumen montado en
@@ -79,6 +83,19 @@ RUN pip install torch --index-url https://download.pytorch.org/whl/cpu
 ```
 
 Son ~200 MB en vez de ~2,5 GB. Doce minutos menos de build cada vez.
+
+### 2.1 Conexión del repositorio por SSH — pendiente
+
+No se configura en esta ronda. Cuando el servidor esté listo:
+
+1. generar en Coolify una deploy key exclusiva para este servicio;
+2. registrar sólo la clave pública en GitHub con acceso de lectura;
+3. validar la huella del host y fijar rama `main`;
+4. comprobar un build manual antes de habilitar autodeploy;
+5. mantener la clave privada y los secretos únicamente en Coolify.
+
+La imagen no recibe credenciales de GitHub y el contenedor en ejecución no
+necesita acceso al repositorio.
 
 ## 3. Fijar las versiones
 
@@ -147,9 +164,11 @@ fallar o a tardar un minuto, y el primero en notarlo sería el evaluador.
 { "estado": "listo",
   "indice": { "vectores": 134317, "dimension": 768, "modelo": "..." },
   "reranker": { "activo": false },
-  "config": { "modelo_agentes": "qwen|llama", "esfuerzo_orquestador": "low",
+  "config": { "modelo_agentes": "Meta Llama 3.3 70B Instruct|Qwen3-Next-80B-A3B",
+              "esfuerzo_orquestador": "low",
               "esfuerzo_rag": "medium|high", "k_pool": 200,
-              "k_contexto": 10, "max_frag_por_doc": 2 },
+              "k_contexto": 10, "max_frag_por_doc": 2,
+              "presupuesto_usd_por_turno": "0.500000" },
   "calentado": true }
 ```
 
@@ -164,13 +183,16 @@ reconstruir para cambiarlas (§A.6).
 
 | Variable | Momento | Por qué |
 |---|---|---|
-| `BEDROCK_API_KEY` | Runtime | Credencial. Nunca en el código ni en la imagen |
-| `AWS_REGION` | Runtime | |
-| `MODELO_AGENTES` | Runtime | Mismo modelo para Orquestador y RAG; se congela al publicar la ficha |
-| `MODELOS_CANDIDATOS` | Pruebas | Qwen y Llama; no se usa para seleccionar automáticamente en producción |
+| `MODEL_API_KEY` | Runtime | Credencial del proveedor. Nunca en código ni imagen |
+| `MODEL_API_BASE` | Runtime | Endpoint HTTPS del gateway/proveedor |
+| `MODEL_PROVIDER` | Runtime | Proveedor efectivo registrado en trazas y tarifas |
+| `MODEL_RUNTIME_ID` | Runtime | ID técnico validado contra el proveedor antes del despliegue |
+| `MODELO_AGENTES` | Runtime | `Meta Llama 3.3 70B Instruct` o `Qwen3-Next-80B-A3B`; mismo para ambos agentes |
 | `ESFUERZO_ORQUESTADOR` | Runtime | `low`; congelado al publicar la ficha |
 | `ESFUERZO_RAG` | Runtime | `medium` o `high`; congelado al publicar la ficha |
-| `PRESUPUESTO_USD_POR_CONSULTA` | Runtime | límite duro antes de reintentos o generación adicional |
+| `PRESUPUESTO_USD_POR_TURNO` | Runtime | `0.500000`; límite duro, incluida toda repetición |
+| `MAX_TOKENS_ORQUESTADOR` | Runtime | tope explícito por llamada; también limita reserva de costo |
+| `MAX_TOKENS_RAG` | Runtime | tope explícito por llamada; también limita reserva de costo |
 | `USAR_RERANKER` | **Runtime** | `false`. Solo se enciende en una máquina con GPU |
 | `K_POOL` | Runtime | 200; FAISS cuesta lo mismo para cualquier k |
 | `MAX_FRAGMENTOS_POR_DOCUMENTO` | Runtime | 2 |
@@ -192,11 +214,16 @@ class Settings(BaseSettings):
     max_fragmentos_por_documento: int = 2
     excluir_no_respuesta: bool = True
     k_contexto: int = 10
-    modelo_agentes: str
-    modelos_candidatos: tuple[str, str] = ("qwen", "llama")
+    modelo_agentes: Literal[
+        "Meta Llama 3.3 70B Instruct",
+        "Qwen3-Next-80B-A3B",
+    ]
+    model_runtime_id: str
+    model_provider: str
+    model_api_base: AnyHttpUrl
     esfuerzo_orquestador: str = "low"
     esfuerzo_rag: str              # "medium" o "high", decidido por medición
-    presupuesto_usd_por_consulta: Decimal
+    presupuesto_usd_por_turno: Decimal = Decimal("0.500000")
     ficha_publicada: bool = False
 ```
 
@@ -248,7 +275,7 @@ Requisito obligatorio de §2.2, y se deriva solo si la ficha se genera desde
 | ☐ | `vectores: 134317` y `dimension: 768` en la respuesta de salud |
 | ☐ | La ficha declara el mismo `MODELO_AGENTES` para Orquestador y RAG |
 | ☐ | Esfuerzo efectivo: Orquestador `low`; RAG `medium` o `high` |
-| ☐ | Límite por consulta y telemetría por agente visibles en la traza |
+| ☐ | Límite de USD 0,50 por turno y telemetría por agente visibles en la traza |
 | ☐ | El `endpoint` de la ficha es el subdominio `agent....` |
 | ☐ | `POST /chat` devuelve los tres bloques de §2.4 completos |
 | ☐ | Consulta con evidencia: agentes `orquestador`, `agente_rag`; 2 llamadas sin reintentos |
@@ -259,3 +286,6 @@ Requisito obligatorio de §2.2, y se deriva solo si la ficha se genera desde
 | ☐ | La recuperación tarda ~200 ms y `usar_reranker` sale `false` en `/health` |
 | ☐ | El frontend en `frontagent....` carga y conversa |
 | ☐ | `FICHA_PUBLICADA=true` una vez ADL la capture |
+
+El XML editable de este despliegue está en
+[`../harness/arquitectura-despliegue.drawio`](../harness/arquitectura-despliegue.drawio).

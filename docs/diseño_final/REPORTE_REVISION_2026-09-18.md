@@ -10,11 +10,14 @@ La [arquitectura vigente](ARQUITECTURA_VIGENTE.md) es la referencia transversal.
 - **Contabilidad:** 2 llamadas normales; 0 en rechazo determinista previo; 1 si bloquea la skill o no hay evidencia; cada reintento añade su consumo real.
 - **Dos IDs:** `orquestador` y `agente_rag` en ficha, trazas, configuración y diagramas. Skills, tools y validadores no son agentes adicionales.
 - Viz deja de ser un agente reservado en el flujo activo. La compactación generativa independiente se pospone; contexto reciente determinista por ahora.
-- **Trazas:** `TraceContext` es el estado runtime compartido entre ambos agentes; PostgreSQL es la persistencia durable de trazas y datos operacionales.
+- **Trazas:** `TraceContext 1.0` es el estado runtime compartido; su JSON Schema, checkpoints, idempotencia y recuperación ya están definidos. PostgreSQL es la persistencia durable.
 - **Artefactos:** pesos versionados en la imagen; índices y datos RAG en volumen/storage externo.
 - **Modelo:** ambos agentes usan el mismo modelo, con esfuerzo bajo en el Orquestador y medio/alto en RAG.
-- **Bake-off:** los candidatos principales son Qwen y Llama; cada prueba usa el mismo candidato en ambos agentes.
-- **Configuración:** variables de entorno; presupuesto por consulta, telemetría por agente y límites Top-K explícitos.
+- **Modelos:** `Meta Llama 3.3 70B Instruct` y `Qwen3-Next-80B-A3B`; cada ejecución usa uno para ambos agentes. El bake-off queda aplazado.
+- **Configuración:** variables de entorno; máximo USD 0,50 por turno, telemetría por agente y límites Top-K explícitos.
+- **Despliegue:** Coolify; repositorio privado por SSH cuando se configure la deploy key. Dos XML draw.io separan arquitectura agéntica y despliegue.
+- **DDL:** siete migraciones ejecutables creadas; permisos en `900_roles_y_permisos.sql`. No se ejecutó ninguna base.
+- **Dependencias:** avisos de `transformers` corregidos elevando el piso a 5.10 y `torch` a 2.6; manifiestos de Pillow alineados en 12.3. La [auditoría reproducible](SEGURIDAD_DEPENDENCIAS_2026-09-19.md) termina en 0 vulnerabilidades conocidas y 794 pruebas aprobadas.
 
 Aplicado en los seis documentos técnicos, documentación de datos, MER y su visor HTML, diagrama Harness y su export HTML. Es una actualización de diseño; la implementación sigue pendiente.
 
@@ -23,10 +26,11 @@ Aplicado en los seis documentos técnicos, documentación de datos, MER y su vis
 | Prioridad | Decisión o trabajo | Recomendación / evidencia |
 |---|---|---|
 | **P0** | Implementar el flujo acordado y las dos skills | Validar el JSON del orquestador, impedir tools tras BLOCK, registrar `buscar_corpus` bajo RAG y preservar el input original. Probar normal, bloqueo, vacío y reintento. |
-| **P0** | Implementar trazas y persistencia | Construir la respuesta desde `TraceContext` y persistir después en PostgreSQL. Definir cola/reintento cuando falle la escritura durable y comportamiento del presupuesto si PostgreSQL no está disponible. |
-| **P0** | Materializar las migraciones | El orden y la separación ya están definidos: extensiones/esquemas → dominios → conocimiento → operación → analítica → vistas; roles/permisos van aparte. Falta extraer el DDL del MER a archivos SQL ejecutables y probarlos desde cero. No se crea la DB todavía. |
-| **P0** | Implementar despliegue de artefactos | Hornear pesos versionados en imagen; montar índice/datos RAG desde storage externo; verificar hashes y ensayar reinicio sin descargas. |
-| **P1** | Ejecutar bake-off y cerrar presupuesto | Comparar Qwen frente a Llama usando el mismo candidato en ambos agentes; elegir `medium` o `high` para RAG con calidad, p50/p95, tokens y costo. Confirmar IDs exactos de Bedrock, cargar tarifas y fijar el límite monetario por consulta. |
+| **P0** | Implementar trazas y persistencia | Implementar el contrato ya cerrado: UPSERT inicial, checkpoints transaccionales, corte ante fallo, idempotencia por `request_id` y marcado de abandonadas. |
+| **P0** | Validar las migraciones | Los SQL 001–006 y 900 ya existen. Falta ejecutarlos desde una PostgreSQL vacía, probar rollback por error y verificar permisos con roles de prueba. No se crea la DB de destino todavía. |
+| **P0** | Implementar despliegue de artefactos | Crear Dockerfile/servicios, montar `/datos:ro`, verificar hashes y ensayar reinicio sin descargas. Configurar después la deploy key SSH de Coolify. |
+| **P0** | Validar actualización de dependencias | `pip-audit` ya devuelve 0 vulnerabilidades conocidas. Falta reejecutar pruebas de integración del Granite con `transformers 5.x` y comparar hashes/vectores contra el índice antes del despliegue. |
+| **P1** | Ejecutar bake-off — aplazado | Cuando el equipo lo habilite, comparar Llama 3.3 70B contra Qwen3-Next-80B-A3B con el mismo candidato en ambos agentes y elegir `medium` o `high` para RAG. Cargar `runtime_id` y tarifas reales del proveedor sin superar USD 0,50 por turno. |
 | **P1** | Unificar acceso a metadata y mediciones | Offsets en Técnico frente a SQL en Datos. Elegir la fuente runtime y verificar alineación, no solo cantidad de filas. Medir las 2 llamadas y la configuración sin reranker; F1@3=0,253/NDCG@10=0,200 corresponde a la entrega anterior con reranker. |
 | **P1** | Completar el contrato y la observabilidad | Los estados de decisión ya se alinearon entre Técnico y Harness. Quedan esquema de entrada, timeouts/límites exactos, autenticación de trazas/admin y la discrepancia `/health` frente a `/salud`. Datos descarta OpenTelemetry mientras Harness aún lo propone. |
 | **P1** | Resolver el alcance de Reto 2 | Handbook §1.2 pide en el producto final tres roles, incluido un agente generador de visualizaciones. Los dos agentes aprobados no satisfacen por sí solos ese requisito. Acordar la extensión o aclaración con ADL; no contar las skills como agentes ni declarar Viz como implementado. |
@@ -35,6 +39,6 @@ Aplicado en los seis documentos técnicos, documentación de datos, MER y su vis
 
 ## Próxima reunión
 
-Implementar primero `TraceContext` y el flujo integrado; luego empaquetado/storage y migraciones. Medir `medium` frente a `high` para el RAG. Después acordar cómo llegar al requisito final de Reto 2.
+Implementar primero `TraceContext` y validar las migraciones en una PostgreSQL temporal; luego construir el despliegue Coolify y conectar el repositorio por SSH. El bake-off queda fuera de esta ronda. Después acordar cómo llegar al requisito final de Reto 2.
 
-Validación de esta actualización: revisión cruzada de nombres, llamadas, skills, tools, configuración y diagramas; comprobación estructural de exports. No se han ejecutado modelos, migraciones ni pruebas del servicio.
+Validación de esta actualización: revisión cruzada de nombres, llamadas, skills, tools, configuración, esquemas y diagramas. No se han ejecutado modelos, migraciones ni despliegues.

@@ -212,7 +212,7 @@ Datos: congelar rutas y verificar ntotal == 134317
    │        │        │
    │        │        └──► Veracidad: citas y /trace/{id}
    │        │
-   │        └──► Harness: medir recall contra el ground truth  (sin Bedrock)
+   │        └──► Harness: medir recall contra el ground truth  (sin inferencia externa)
    │
    └──► Seguridad: skill + validadores + casos de ataque
 ```

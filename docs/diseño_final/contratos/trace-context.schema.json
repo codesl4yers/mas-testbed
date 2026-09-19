@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adastra.local/schemas/trace-context-1.0.json",
+  "title": "TraceContext",
+  "description": "Estado serializable de un turno entre el Orquestador y el Agente RAG.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "revision",
+    "trace_id",
+    "request_id",
+    "started_at",
+    "status",
+    "budget",
+    "model",
+    "input",
+    "agents_invoked",
+    "spans",
+    "retrieval",
+    "errors"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "revision": { "type": "integer", "minimum": 0 },
+    "trace_id": { "type": "string", "format": "uuid" },
+    "request_id": { "type": "string", "format": "uuid" },
+    "session_id": { "type": ["string", "null"], "format": "uuid" },
+    "recovered_from": { "type": ["string", "null"], "format": "uuid" },
+    "started_at": { "type": "string", "format": "date-time" },
+    "last_checkpoint_at": { "type": ["string", "null"], "format": "date-time" },
+    "finished_at": { "type": ["string", "null"], "format": "date-time" },
+    "status": {
+      "enum": [
+        "iniciada",
+        "ok",
+        "bloqueada",
+        "sin_contexto",
+        "presupuesto_agotado",
+        "error",
+        "abandonada"
+      ]
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["currency", "max_usd", "spent_usd", "reserved_usd"],
+      "properties": {
+        "currency": { "const": "USD" },
+        "max_usd": { "const": "0.500000" },
+        "spent_usd": { "$ref": "#/$defs/usd" },
+        "reserved_usd": { "$ref": "#/$defs/usd" }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "runtime_id",
+        "provider",
+        "orchestrator_effort",
+        "rag_effort"
+      ],
+      "properties": {
+        "name": {
+          "enum": [
+            "Meta Llama 3.3 70B Instruct",
+            "Qwen3-Next-80B-A3B"
+          ]
+        },
+        "runtime_id": { "type": "string", "minLength": 1 },
+        "provider": { "type": "string", "minLength": 1 },
+        "orchestrator_effort": { "const": "low" },
+        "rag_effort": { "enum": ["medium", "high"] }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["original", "normalized"],
+      "properties": {
+        "original": { "type": "string" },
+        "normalized": { "type": "string" }
+      }
+    },
+    "decision": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["security", "route"],
+      "properties": {
+        "security": { "enum": ["allow", "block"] },
+        "route": { "enum": ["agente_rag", "control", "none"] },
+        "reason_code": { "type": ["string", "null"] }
+      }
+    },
+    "agents_invoked": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["orquestador", "agente_rag"] }
+    },
+    "spans": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/span" }
+    },
+    "retrieval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["k_pool", "k_context", "max_per_document", "chunk_ids", "context"],
+      "properties": {
+        "k_pool": { "type": "integer", "minimum": 1 },
+        "k_context": { "type": "integer", "minimum": 1 },
+        "max_per_document": { "type": "integer", "minimum": 1 },
+        "chunk_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "context": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "output": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string" },
+        "citations": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "message", "retryable"],
+        "properties": {
+          "code": { "type": "string", "minLength": 1 },
+          "message": { "type": "string" },
+          "retryable": { "type": "boolean" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "usd": {
+      "type": "string",
+      "pattern": "^(0|[0-9]+)[.][0-9]{6}$"
+    },
+    "span": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "order",
+        "attempt",
+        "class",
+        "agent",
+        "input_tokens",
+        "output_tokens",
+        "cost_usd",
+        "started_at",
+        "status"
+      ],
+      "properties": {
+        "order": { "type": "integer", "minimum": 1 },
+        "attempt": { "type": "integer", "minimum": 1 },
+        "class": { "enum": ["model", "tool"] },
+        "agent": { "enum": ["orquestador", "agente_rag"] },
+        "model_runtime_id": { "type": ["string", "null"] },
+        "tool": { "type": ["string", "null"] },
+        "parameters": { "type": ["object", "null"] },
+        "result_summary": { "type": ["object", "null"] },
+        "input_tokens": { "type": "integer", "minimum": 0 },
+        "output_tokens": { "type": "integer", "minimum": 0 },
+        "cost_usd": { "$ref": "#/$defs/usd" },
+        "latency_ms": { "type": ["integer", "null"], "minimum": 0 },
+        "started_at": { "type": "string", "format": "date-time" },
+        "finished_at": { "type": ["string", "null"], "format": "date-time" },
+        "status": { "enum": ["started", "ok", "error", "cancelled"] },
+        "error": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

@@ -20,15 +20,19 @@ Los pendientes de infraestructura y Reto 2 están en el
 ## Estado y persistencia
 
 `TraceContext` es el contrato mutable de una ejecución entre el Orquestador y el
-Agente RAG. Vive únicamente en la memoria de ejecución del proceso servidor mientras
-la petición está activa; de él se construye la respuesta ADL. No es almacenamiento
-durable ni una base de datos. En sentido físico esta memoria es RAM: “ROM” no se usa
-como término de implementación porque una traza en curso necesita escritura.
+Agente RAG. Vive en la memoria de ejecución del proceso servidor mientras la petición
+está activa; de él se construye la respuesta ADL. Su serialización, versionado,
+checkpoints e idempotencia están definidos en
+[`contratos/TRACE_CONTEXT.md`](contratos/TRACE_CONTEXT.md) y validados por un
+[JSON Schema](contratos/trace-context.schema.json). En sentido físico esta memoria
+es RAM: “ROM” no se usa como término de implementación porque una traza en curso
+necesita escritura.
 
 PostgreSQL es la persistencia durable de trazas y datos operacionales: sesiones,
-turnos, spans, consumo, costos y estados finales. La copia a PostgreSQL ocurre fuera
-del camino necesario para construir la respuesta. Una caída de PostgreSQL no invalida
-la respuesta en curso, pero sí debe generar telemetría de persistencia pendiente.
+turnos, spans, consumo, costos, checkpoints y estados finales. La respuesta activa
+no se ensambla leyendo la base. Si el alta inicial falla, no se gastan tokens; si
+falla un checkpoint posterior, se detienen llamadas nuevas para no producir gasto
+sin trazabilidad.
 
 ## Flujo completo
 
@@ -47,8 +51,8 @@ la respuesta en curso, pero sí debe generar telemetría de persistencia pendien
    determinista sin llamar al modelo. El orquestador no reescribe la respuesta.
 8. Validador de salida comprueba citas/formato; builder entrega el contrato ADL,
    con `respuesta == evaluacion.actual_output`, contexto utilizado y tools reales.
-9. El builder serializa desde `TraceContext`. Al finalizar, se persisten la traza y
-   sus spans en PostgreSQL como registro durable.
+9. El builder serializa desde `TraceContext`. Los checkpoints ya escritos en
+   PostgreSQL se cierran con la respuesta y estado final.
 
 La recuperación es un paso fijo del RAG, sin llamada generativa adicional para
 decidir qué tool usar. Se conserva la pregunta original aunque se normalice la
@@ -78,19 +82,28 @@ El Orquestador usa `ESFUERZO_ORQUESTADOR=low`; el RAG usa
 `ESFUERZO_RAG=medium` o `high`, decisión que se cierra con mediciones. El modelo y
 los esfuerzos se congelan al publicar la ficha.
 
-El bake-off compara dos familias principales: **Qwen y Llama**. En cada corrida,
-Orquestador y RAG usan el mismo candidato para que la comparación mida modelo y
-esfuerzo sin mezclar proveedores. El nombre/ID exacto de Bedrock y la variante de
-Llama se confirman contra el catálogo habilitado antes de ejecutar las pruebas.
+Los dos modelos autorizados para el futuro bake-off son **Meta Llama 3.3 70B
+Instruct** y **Qwen3-Next-80B-A3B**. En cada corrida, Orquestador y RAG usarán el
+mismo candidato. El bake-off no se ejecuta todavía. El nombre lógico queda separado
+del `runtime_id` y proveedor, que se inyectan por entorno y se validan al conectar el
+servicio de inferencia.
 
-El presupuesto tiene límite por consulta y telemetría por agente: tokens de entrada
-y salida, costo, latencia, reintentos y estado. El contexto RAG también queda
+El presupuesto tiene un límite duro de **USD 0,50 por turno** y telemetría por
+agente: tokens de entrada y salida, costo, latencia, reintentos y estado. Antes de
+cada llamada se reserva su costo máximo y se fija el máximo de tokens de salida. El contexto RAG también queda
 limitado explícitamente: `K_POOL=200`, `K_CONTEXTO=10` y máximo 2 fragmentos por
 documento. Todos estos valores provienen de variables de entorno, sin hardcode.
 
 Los pesos versionados del modelo y del encoder Granite viven dentro de la imagen.
 El índice FAISS, `metadata.jsonl`, el reporte del índice y demás datos RAG viven en
-un volumen o storage externo. PostgreSQL conserva los datos operacionales.
+un volumen persistente de Coolify montado en modo lectura. PostgreSQL conserva los
+datos operacionales. Coolify desplegará desde el repositorio privado cuando se
+configure la deploy key SSH; esa conexión aún no se realiza.
+
+Diagramas editables separados:
+
+- [Arquitectura agéntica](harness/arquitectura-agentica.drawio)
+- [Arquitectura de despliegue](harness/arquitectura-despliegue.drawio)
 
 ## Alcance y pendientes
 

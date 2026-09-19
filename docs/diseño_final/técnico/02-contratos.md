@@ -180,14 +180,20 @@ mañana.
 
 ```python
 class TraceContext:
-    id: str
-    t0: float
+    schema_version: Literal["1.0"]
+    revision: int
+    trace_id: UUID
+    request_id: UUID
+    estado: EstadoTraza
+    presupuesto: PresupuestoUSD       # máximo fijo: Decimal("0.500000")
+    modelo: ModeloEjecucion            # nombre lógico + runtime_id + proveedor
     agentes: list[str]
-    interacciones: int
-    consumo: list[TokensAgente]
+    spans: list[Span]
+    recuperacion: EstadoRecuperacion
 
-    def registrar_llamada(self, agente: str, modelo: str,
-                          entrada: int, salida: int) -> None: ...
+    def reservar_llamada(self, max_tokens: int) -> ReservaCosto: ...
+    def registrar_llamada(self, span: Span) -> None: ...
+    def checkpoint(self) -> dict[str, object]: ...
     def a_metadata(self, estado: str) -> BloqueMetadata: ...
 ```
 
@@ -195,9 +201,11 @@ class TraceContext:
 camino.
 
 `TraceContext` vive en la memoria runtime del servidor durante una ejecución y es
-el contrato entre Orquestador y RAG. Al cerrar la petición se transforma en los
-registros `operacion.traza` y `operacion.span` de PostgreSQL. La base durable no
-se vuelve a leer para construir la respuesta de esa misma petición.
+el contrato entre Orquestador y RAG. Se serializa conforme al
+[JSON Schema 1.0](../contratos/trace-context.schema.json) y hace checkpoints en
+`operacion.traza` y `operacion.span`. La base durable no se vuelve a leer para
+construir la respuesta de esa misma petición. Idempotencia, recuperación y reglas
+de evolución están en el [contrato normativo](../contratos/TRACE_CONTEXT.md).
 
 ### 5.1 La ficha se deriva de `settings`, y se congela al publicarla
 
@@ -217,6 +225,7 @@ costo por pregunta. Entonces:
 | `usar_reranker` | **sí** | No aparece en la ficha. Apagado (doc 03 §4.8) |
 | `modelo_agentes` | **no, una vez publicada** | Un único modelo para ambos agentes; cambiarlo haría mentir a la ficha |
 | `esfuerzo_orquestador`, `esfuerzo_rag` | **no, una vez publicada** | `low` para Orquestador; `medium` o `high` para RAG |
+| `presupuesto_usd_por_turno` | **no** | límite duro de `0.500000`; no se eleva en caliente |
 
 La regla operativa: `GET /agent-card` se deriva de `settings` en vivo, y
 `POST /admin/config` **rechaza** los campos declarados en la ficha una vez que la
@@ -235,7 +244,7 @@ patrón que marca un análisis estático (5 % del total).
 | Validación determinista rechaza | `entrada_rechazada` | negativa breve y neutra; 0 llamadas |
 | Skill de seguridad bloquea | `seguridad_rechazada` | negativa determinista; 1 llamada del orquestador |
 | Routing identifica petición fuera de alcance | `fuera_de_alcance` | aviso determinista; 1 llamada del orquestador |
-| Bedrock agota reintentos | `modelo_no_disponible` | aviso, sin detalle técnico |
+| Proveedor de inferencia agota reintentos | `modelo_no_disponible` | aviso, sin detalle técnico |
 | Recuperación vacía | `sin_contexto` | se dice que no hay soporte documental |
 | Guardia de salida corta | `salida_filtrada` | versión saneada |
 

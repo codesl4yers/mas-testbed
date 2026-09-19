@@ -279,7 +279,7 @@ existen en la CLI y están cubiertos por la suite de 802 pruebas.
 | Guardia de salida | < 5 |
 | **Recuperación completa** | **~150–200 ms** |
 
-**La latencia total incluye dos llamadas Bedrock secuenciales**: orquestador
+**La latencia total incluye dos llamadas secuenciales al gateway de inferencia**: orquestador
 (seguridad + routing) y generación RAG. Los ~150–200 ms son una referencia local
 para recuperación/validación, no el total. Medir p50/p95 y tokens de ambas llamadas
 en el despliegue; el rango anterior de 2–5 s no está validado para este flujo.

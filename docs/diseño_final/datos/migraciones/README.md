@@ -1,10 +1,10 @@
 # Plan de migraciones PostgreSQL
 
-La base de datos aún no se crea. Este directorio fija cómo se extraerá el DDL del
-MER a archivos SQL ejecutables y repetibles. Estructura y permisos se aplican por
+La base de datos aún no se crea. Este directorio contiene el DDL extraído del MER
+como migraciones ejecutables y ordenadas. Estructura y permisos se aplican por
 separado.
 
-| Orden | Archivo futuro | Contenido / dependencia |
+| Orden | Archivo | Contenido / dependencia |
 |---|---|---|
 | 001 | `001_extensiones_y_esquemas.sql` | extensiones y los tres esquemas |
 | 002 | `002_dominios.sql` | seis dominios; depende de 001 |
@@ -14,11 +14,22 @@ separado.
 | 006 | `006_vistas_materializadas.sql` | cinco vistas; depende de 003 y 005 |
 | 900 | `900_roles_y_permisos.sql` | roles, grants, secuencias y default privileges; se ejecuta al final |
 
-Cuando se materialicen, deben ejecutarse desde una base vacía, abortar ante el
-primer error y probar los permisos con el rol runtime. `operacion.gasto` debe
+Se ejecutan desde una base vacía, abortan ante el primer error y luego se prueban
+los permisos con el rol runtime. `operacion.gasto` debe
 devolver cero antes de la primera traza. Los SQL no incluirán credenciales, datos
 del corpus ni tarifas de prueba.
 
-Mientras los `.sql` no existan, la fuente de verdad es
-[`../modelo-entidad-relacion.md`](../modelo-entidad-relacion.md). Extraer el DDL a
-migraciones y ejecutarlo sigue pendiente; este plan no crea la base.
+Los `.sql` son la fuente ejecutable; [`../modelo-entidad-relacion.md`](../modelo-entidad-relacion.md)
+explica el modelo. Materializarlos no equivale a ejecutarlos: en esta fase no se
+ha creado ni modificado ninguna base de datos.
+
+Ejecución futura con `psql`:
+
+```bash
+for migration in 001 002 003 004 005 006 900; do
+  psql "$POSTGRES_DSN_ADMIN" -f "${migration}_"*.sql
+done
+```
+
+El usuario administrador se usa sólo para migrar. La aplicación recibe por
+Coolify un usuario `LOGIN` miembro del rol de grupo `agente`.

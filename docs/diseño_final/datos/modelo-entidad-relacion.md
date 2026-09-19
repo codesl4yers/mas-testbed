@@ -7,10 +7,9 @@ Documento formal del modelo de datos: entidades, atributos, dominios, cardinalid
 reglas de integridad. La narrativa, el porqué de cada decisión y los diagramas de
 arquitectura están en [`documentacion.md`](documentacion.md).
 
-El SQL mostrado aquí es referencia del diseño. Antes de crear la base se extrae a
-migraciones ejecutables ordenadas por dependencias. Estructura y permisos viajan
-separados; ver [`migraciones/README.md`](migraciones/README.md). Ninguna migración
-ha sido ejecutada todavía.
+El SQL mostrado aquí explica el diseño. La fuente ejecutable está en las
+[migraciones ordenadas](migraciones/README.md): 001–006 para estructura y 900
+para permisos. Ninguna migración ha sido ejecutada todavía.
 
 **16 tablas y 5 vistas materializadas**, repartidas en tres esquemas de un mismo
 PostgreSQL. La separación no es de orden, es **de permisos**: el rol `agente` lee
@@ -185,7 +184,7 @@ erDiagram
     }
 
     RELACION {
-        bigserial relacion_id PK
+        bigint relacion_id PK "identity"
         text sujeto FK "a entidad"
         text verbo "26 canonicas mas relacionado_con"
         text objeto FK "a entidad"
@@ -280,7 +279,7 @@ CREATE TABLE conocimiento.entidad (
 CREATE INDEX ON conocimiento.entidad (tipo);
 
 CREATE TABLE conocimiento.relacion (
-  relacion_id bigserial PRIMARY KEY,
+  relacion_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   sujeto      text NOT NULL REFERENCES conocimiento.entidad,
   verbo       text NOT NULL,
   objeto      text NOT NULL REFERENCES conocimiento.entidad,
@@ -364,6 +363,8 @@ erDiagram
 
     TRAZA {
         uuid traza_id PK
+        uuid request_id UK "idempotencia"
+        text schema_version "TraceContext 1.0"
         uuid sesion_id "nulo si es stateless"
         smallint reto "1 o 2"
         text pregunta "evaluacion.input"
@@ -373,21 +374,23 @@ erDiagram
         int tokens_entrada "metadata.tokens.input"
         int tokens_salida "metadata.tokens.output"
         int tokens_total "generada - metadata.tokens.total"
-        numeric costo_usd "acumulable contra los 100 USD"
+        numeric presupuesto_usd "máximo 0.500000 por turno"
+        numeric costo_usd "no puede superar presupuesto_usd"
         int latencia_ms "metadata.latencia_ms"
         text estado "metadata.estado"
         text_array chunk_ids "retrieval_context y trazabilidad"
+        jsonb checkpoint "snapshot durable de TraceContext"
         timestamptz iniciada_en
         timestamptz terminada_en
     }
 
     SPAN {
-        bigserial span_id PK
+        bigint span_id PK "identity"
         uuid traza_id FK "a traza"
         int orden "secuencia dentro de la traza"
         text clase "modelo o tool"
         text agente "orquestador o agente_rag; skills no son agentes"
-        text modelo FK "a tarifa - nulo si clase es tool"
+        text modelo_runtime_id FK "a tarifa - nulo si clase es tool"
         text proveedor
         text herramienta "tools_called.name"
         jsonb parametros "tools_called.input_parameters"
@@ -400,8 +403,9 @@ erDiagram
     }
 
     TARIFA {
-        text modelo PK "ID Bedrock de Qwen o Llama"
-        text proveedor "openai meta mistral deepseek qwen google"
+        text modelo_runtime_id PK "ID técnico del proveedor"
+        text modelo_nombre "Llama 3.3 70B o Qwen3-Next"
+        text proveedor "gateway efectivo"
         numeric usd_por_millon_entrada
         numeric usd_por_millon_salida
     }
@@ -441,41 +445,57 @@ CREATE TABLE operacion.turno (
   UNIQUE (sesion_id, orden)
 );
 
-CREATE TABLE operacion.traza (
-  traza_id          uuid PRIMARY KEY,
-  sesion_id         uuid,             -- sin FK deliberadamente: ver §4.4
-  reto              smallint NOT NULL DEFAULT 1 CHECK (reto IN (1,2)),
-  pregunta          text NOT NULL,
-  respuesta         text,
-  agentes_invocados text[] NOT NULL DEFAULT '{}',
-  num_interacciones int  NOT NULL DEFAULT 0,
-  tokens_entrada    int  NOT NULL DEFAULT 0,
-  tokens_salida     int  NOT NULL DEFAULT 0,
-  tokens_total      int  GENERATED ALWAYS AS (tokens_entrada + tokens_salida) STORED,
-  costo_usd         numeric(10,6) NOT NULL DEFAULT 0,
-  latencia_ms       int,
-  estado            text NOT NULL DEFAULT 'ok',
-  chunk_ids         text[] NOT NULL DEFAULT '{}',
-  iniciada_en       timestamptz NOT NULL DEFAULT now(),
-  terminada_en      timestamptz
-);
-CREATE INDEX ON operacion.traza (iniciada_en);
-CREATE INDEX ON operacion.traza (estado) WHERE estado <> 'ok';
-
 CREATE TABLE operacion.tarifa (
-  modelo                 text PRIMARY KEY,
+  modelo_runtime_id      text PRIMARY KEY,
+  modelo_nombre          text NOT NULL,
   proveedor              text NOT NULL,
   usd_por_millon_entrada numeric(10,4) NOT NULL,
   usd_por_millon_salida  numeric(10,4) NOT NULL
 );
 
+CREATE TABLE operacion.traza (
+  traza_id          uuid PRIMARY KEY,
+  request_id        uuid NOT NULL UNIQUE,
+  schema_version    text NOT NULL DEFAULT '1.0',
+  sesion_id         uuid,             -- sin FK deliberadamente: ver §4.4
+  recuperada_de     uuid,
+  reto              smallint NOT NULL DEFAULT 1 CHECK (reto IN (1,2)),
+  pregunta          text NOT NULL,
+  respuesta         text,
+  modelo_nombre     text NOT NULL CHECK (modelo_nombre IN
+    ('Meta Llama 3.3 70B Instruct','Qwen3-Next-80B-A3B')),
+  modelo_runtime_id text NOT NULL REFERENCES operacion.tarifa,
+  esfuerzo_orquestador text NOT NULL DEFAULT 'low' CHECK (esfuerzo_orquestador = 'low'),
+  esfuerzo_rag      text NOT NULL CHECK (esfuerzo_rag IN ('medium','high')),
+  agentes_invocados text[] NOT NULL DEFAULT '{}',
+  num_interacciones int  NOT NULL DEFAULT 0,
+  tokens_entrada    int  NOT NULL DEFAULT 0,
+  tokens_salida     int  NOT NULL DEFAULT 0,
+  tokens_total      int  GENERATED ALWAYS AS (tokens_entrada + tokens_salida) STORED,
+  presupuesto_usd   numeric(10,6) NOT NULL DEFAULT 0.500000
+                      CHECK (presupuesto_usd > 0 AND presupuesto_usd <= 0.500000),
+  costo_usd         numeric(10,6) NOT NULL DEFAULT 0
+                      CHECK (costo_usd >= 0 AND costo_usd <= presupuesto_usd),
+  latencia_ms       int,
+  estado            text NOT NULL DEFAULT 'iniciada' CHECK (estado IN
+                      ('iniciada','ok','bloqueada','sin_contexto',
+                       'presupuesto_agotado','error','abandonada')),
+  chunk_ids         text[] NOT NULL DEFAULT '{}',
+  checkpoint        jsonb NOT NULL DEFAULT '{}',
+  iniciada_en       timestamptz NOT NULL DEFAULT now(),
+  ultimo_checkpoint_en timestamptz,
+  terminada_en      timestamptz
+);
+CREATE INDEX ON operacion.traza (iniciada_en);
+CREATE INDEX ON operacion.traza (estado) WHERE estado <> 'ok';
+
 CREATE TABLE operacion.span (
-  span_id        bigserial PRIMARY KEY,
+  span_id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   traza_id       uuid NOT NULL REFERENCES operacion.traza ON DELETE CASCADE,
   orden          int  NOT NULL,
   clase          text NOT NULL CHECK (clase IN ('modelo','tool')),
   agente         text NOT NULL,
-  modelo         text REFERENCES operacion.tarifa,
+  modelo_runtime_id text REFERENCES operacion.tarifa,
   proveedor      text,
   herramienta    text,
   parametros     jsonb,
@@ -486,7 +506,7 @@ CREATE TABLE operacion.span (
   latencia_ms    int,
   error          text,
   CONSTRAINT modelo_sii_clase_modelo CHECK (
-    (clase = 'modelo' AND modelo IS NOT NULL) OR
+    (clase = 'modelo' AND modelo_runtime_id IS NOT NULL) OR
     (clase = 'tool'   AND herramienta IS NOT NULL)),
   UNIQUE (traza_id, orden)
 );
@@ -507,8 +527,8 @@ CREATE UNLOGGED TABLE operacion.cache_respuesta (
 
 CREATE VIEW operacion.gasto AS
   SELECT COALESCE(sum(costo_usd), 0)       AS usd_consumido,
-         100 - COALESCE(sum(costo_usd), 0) AS usd_restante,
-         count(*)                AS n_respuestas,
+         COALESCE(sum(presupuesto_usd - costo_usd), 0) AS usd_disponible,
+         count(*)                AS n_turnos,
          avg(latencia_ms)        AS latencia_media_ms,
          avg(tokens_total)       AS tokens_medios
   FROM operacion.traza;
@@ -520,7 +540,7 @@ CREATE VIEW operacion.gasto AS
 enunciado: un span de modelo **tiene** que declarar qué modelo usó, y por tanto entra en
 la suma de tokens. No hay forma de registrar una llamada a un modelo sin que cuente.
 
-| Clave del JSON de ADL | Consulta que la produce |
+| Clave del JSON de ADL | Campo durable equivalente |
 |---|---|
 | `evaluacion.input` | `traza.pregunta` |
 | `evaluacion.actual_output` | `traza.respuesta` |
@@ -529,7 +549,7 @@ la suma de tokens. No hay forma de registrar una llamada a un modelo sin que cue
 | `metadata.num_interacciones` | `count(*) FROM span WHERE clase='modelo'` |
 | `metadata.agentes_invocados` | `traza.agentes_invocados` |
 | `metadata.tokens` | `sum(tokens_entrada), sum(tokens_salida)` sobre **todos** los spans |
-| `metadata.tokens_por_agente` | `GROUP BY agente, modelo` sobre `span` |
+| `metadata.tokens_por_agente` | `GROUP BY agente, modelo_runtime_id` sobre `span` |
 | `metadata.latencia_ms` | `traza.latencia_ms` |
 | `metadata.estado` | `traza.estado` |
 
@@ -693,8 +713,8 @@ Este bloque se ejecuta después de tablas, vistas e índices y con una identidad
 administradora. No se mezcla con las migraciones estructurales.
 
 ```sql
-CREATE ROLE agente   LOGIN;
-CREATE ROLE cargador LOGIN;
+CREATE ROLE agente   NOLOGIN;
+CREATE ROLE cargador NOLOGIN;
 
 GRANT USAGE ON SCHEMA conocimiento, analitica, operacion TO agente;
 GRANT SELECT ON ALL TABLES IN SCHEMA conocimiento TO agente;
@@ -703,15 +723,9 @@ GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA operacion TO agente;
 GRANT INSERT ON analitica.solicitud_visualizacion TO agente;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA operacion TO agente;
 
--- El cargador es dueño del esquema; su credencial NO vive en el
--- contenedor del agente.
-ALTER SCHEMA conocimiento OWNER TO cargador;
-ALTER SCHEMA analitica    OWNER TO cargador;
-
-ALTER DEFAULT PRIVILEGES FOR ROLE cargador IN SCHEMA operacion
-  GRANT SELECT, INSERT, UPDATE ON TABLES TO agente;
-ALTER DEFAULT PRIVILEGES FOR ROLE cargador IN SCHEMA operacion
-  GRANT USAGE, SELECT ON SEQUENCES TO agente;
+-- Coolify inyecta un rol LOGIN miembro de `agente`. El rol de migración y la
+-- credencial de `cargador` no viven en el contenedor. Los REVOKE y grants
+-- exactos están en migraciones/900_roles_y_permisos.sql.
 ```
 
 El rol `agente` no puede hacer `DELETE` en ninguna parte ni escribir una sola fila en
