@@ -1,4 +1,74 @@
-# Pipeline RAG — CODEFEST Ad Astra 2026, Etapa 1
+# Orión — CODEFEST Ad Astra 2026
+
+Este repositorio contiene tanto el pipeline RAG de la **Etapa 1** como la
+aplicación multiagente **Orión** de la **Etapa 2**. Orión se despliega en dos
+contenedores independientes: una API FastAPI que sirve el agente y una interfaz
+React/Vite servida por Nginx. Ambos reutilizan el índice vectorial construido en
+la Etapa 1.
+
+## Estado actual
+
+| Componente | Estado y ubicación |
+|---|---|
+| API del agente | FastAPI en `app/`; `GET /health`, `GET /agent-card`, `POST /chat` y `POST /adjuntos` |
+| Frontend | React/Vite en `frontend/`; imagen estática Nginx en el puerto interno 80 |
+| Arquitectura | Orquestador de seguridad/enrutamiento + subagente RAG, ambos con Meta Llama 3.3 70B Instruct |
+| Recuperación | 134.317 vectores Granite de 768 dimensiones en un volumen externo montado en `/datos` |
+| Adjuntos | PDF, DOCX, PPTX e imágenes; texto nativo primero y OCR `spa+eng+por` como último recurso |
+| Rama de despliegue | `coolify` |
+| API pública | `https://agent.codeslayers.codefest2026.augusta.avaldigitallabs.com` |
+| Frontend público | `https://frontagent.codeslayers.codefest2026.augusta.avaldigitallabs.com` |
+
+## Manuales y documentación de entrega
+
+- [Manual técnico (DOCX)](docs/manuales/Manual_Tecnico_AdAstra.docx)
+- [Manual técnico (PDF)](docs/manuales/tecnico.pdf)
+- [Manual de usuario (DOCX)](docs/manuales/Manual_Usuario_AdAstra.docx)
+- [Handbook oficial de la Etapa 2](docs/handbooks/CODEFEST_2026%20%28FINAL%29.pdf)
+- [Arquitectura vigente](docs/diseño_final/ARQUITECTURA_VIGENTE.md)
+- [Documentación técnica detallada](docs/diseño_final/técnico/README.md)
+
+Los manuales entregables se mantienen en `docs/manuales/`; los diagramas
+exportados para consulta rápida están en `docs/Diagramas/` y sus fuentes
+editables en `docs/diseño_final/harness/`.
+
+## Alcance y limitaciones del Reto 1
+
+- **Alcance documental:** Orión responde preguntas sustentadas en el corpus de
+  los tres fenómenos y en los adjuntos del turno. Solicitudes de ejecutar
+  acciones externas, generar imágenes o construir aplicaciones se responden
+  como fuera de alcance.
+- **Dependencia del modelo:** la generación depende del gateway LiteLLM/Bedrock
+  y de la API Key suministrada por ADL. Una caída, timeout o agotamiento de la
+  bolsa impide generar respuestas nuevas, aunque la API conserva su contrato
+  JSON de error.
+- **Costo acotado:** el servicio reserva costo antes de cada llamada y limita
+  cada turno a USD 0,50. El evento asigna además una bolsa total de USD 100 por
+  API Key, administrada fuera de esta aplicación.
+- **Modelo estructural fijo:** el Agent Card entregado declara Meta Llama 3.3
+  70B Instruct, proveedor `meta`, para el orquestador y el subagente. Cambiar el
+  modelo de Coolify exige regenerar y volver a entregar `agent_card.json`.
+- **Datos externos a la imagen:** el backend no queda listo sin
+  `index.faiss`, `metadata.jsonl` y `reporte_indice.json` en `/datos`. El volumen
+  debe sembrarse y respaldarse por separado.
+- **Adjuntos efímeros:** se admiten como máximo 4 archivos por turno y 15 MB por
+  archivo. Se conservan temporalmente en memoria, no se incorporan al corpus y
+  se pierden al reiniciar el contenedor. El OCR puede introducir errores de
+  lectura y solo cubre español, inglés y portugués.
+- **Persistencia opcional:** sin PostgreSQL e `HISTORIAL_ACTIVO=true`, las
+  conversaciones se atienden sin memoria durable. Las respuestas y trazas en
+  memoria también se pierden al reiniciar y están acotadas a las 500 entradas
+  más recientes.
+- **Separación frontend/API:** el navegador requiere un certificado TLS válido
+  en ambos dominios y que el origen exacto del frontend esté incluido en
+  `CORS_ORIGINS`. Un certificado del proxy o un esquema `http`/`https` distinto
+  bloquea las llamadas aunque los contenedores estén saludables.
+- **Contrato del evaluador:** `POST /chat` recibe JSON y debe conservar los
+  bloques `respuesta`, `evaluacion` y `metadata`. El frontend y los endpoints
+  auxiliares no sustituyen ese contrato ni forman parte de la puntuación
+  automática.
+
+## Pipeline RAG — Etapa 1
 
 Convierte el corpus documental de ADL en un índice vectorial consultable, y responde las 50 preguntas del reto con los **k** (3) documentos más relevantes para cada una.
 

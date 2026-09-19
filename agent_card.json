@@ -1,6 +1,6 @@
 {
   "agente": {
-    "nombre": "Ad Astra RAG",
+    "nombre": "Orión",
     "descripcion": "Responde preguntas sobre el corpus documental de los tres fenomenos del reto. Un orquestador aplica seguridad y enrutamiento en una sola decision y delega en un agente RAG que recupera evidencia y redacta la respuesta citando sus fuentes.",
     "version": "1.0.0",
     "endpoint": "https://agent.codeslayers.codefest2026.augusta.avaldigitallabs.com/chat",
