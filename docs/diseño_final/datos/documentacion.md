@@ -42,6 +42,9 @@ migración pendiente entre un reto y el otro.
 
 ## 1. Resumen ejecutivo
 
+- **Dos agentes vigentes**: `orquestador` con skills seguridad + routing y
+  `agente_rag` con tools de recuperación y generación. Ver
+  [decisión transversal](../ARQUITECTURA_VIGENTE.md).
 - **Tres almacenes**: PostgreSQL (todo lo consultable), un volumen `/datos`
   (`index.faiss` y los pesos del encoder) y un bucket MinIO (artefactos y documentos
   fuente). Ni pgvector, ni Redis, ni Langfuse.
@@ -51,8 +54,8 @@ migración pendiente entre un reto y el otro.
   convierte en texto trazable.
 - **El bloque `metadata` del §2.4 se serializa desde `traza` + `span`**, no se recalcula:
   la misma tabla controla el gasto contra los $100 USD.
-- **El historial no se trunca a ciegas**: turnos recientes en crudo más un resumen de lo
-  demás, actualizado sólo cuando la ventana se queda corta.
+- **Historial con ventana determinista**: hasta cuatro turnos sujetos a límite
+  de tokens. La compactación generativa queda pendiente, sin agente adicional.
 - **El cargador hace tres viajes** y aborta si el número de filas no cuadra con
   `n_vectores`.
 
@@ -367,6 +370,7 @@ sequenceDiagram
     participant O as Orquestador
     participant E as Encoder + FAISS
     participant R as Agente RAG
+    participant T as Tool Gateway
     participant M as Modelo en Bedrock
     participant PG as PostgreSQL
 
@@ -375,52 +379,58 @@ sequenceDiagram
     Note over API,PG: se abre la traza ANTES de nada:<br/>si algo falla, queda registrado
 
     API->>PG: SELECT usd_consumido FROM gasto
-    alt gasto > 95 USD
+    break gasto > 95 USD
         PG-->>API: presupuesto agotado
-        Note over API: degrada a sólo-recuperación:<br/>cita fragmentos sin llamar al modelo
+        API-->>U: aviso determinista de presupuesto; 0 llamadas LLM
     end
 
     opt trae sesion_id
-        API->>PG: SELECT sesion.resumen, últimos 4 turnos
-        alt orden > resumen_hasta + 6
-            API->>PG: SELECT turnos entre resumen_hasta+1 y orden-4
-            API->>M: funde resumen anterior + esos turnos
-            Note over API,M: modelo más barato (gpt-oss-20b)<br/>abre su propio span: cuenta en metadata.tokens
-            M-->>API: resumen nuevo
-            API->>PG: UPDATE sesion (resumen, resumen_hasta)
-        end
-        Note over API,PG: stateless por defecto:<br/>sin sesion_id no se inyecta nada
+        API->>PG: SELECT últimos 4 turnos dentro del límite de tokens
+        Note over API,PG: gestión determinista; compactación generativa pospuesta
     end
+
 
     API->>O: pregunta [+ contexto]
     O->>PG: INSERT span (clase='modelo', agente='orquestador')
-    O->>M: ¿respondo con RAG o delego?
-    M-->>O: decisión
+    O->>M: skills seguridad + routing (una llamada)
+    M-->>O: verdict + route + reason_code
     O->>PG: UPDATE span (tokens, latencia, costo)
-
-    O->>R: delega la búsqueda
-    R->>PG: SELECT vector FROM cache_embedding
+    alt BLOCK o route=control
+        O-->>API: negativa o fuera_de_alcance determinista
+        API->>PG: UPDATE traza (respuesta de control, estado final, consumo orquestador)
+        Note over API,R: no se invoca RAG; finalizar con 1 llamada y sin tools
+    else ALLOW y route=agente_rag
+    O->>R: delega recuperación y generación
+    R->>T: buscar_corpus(query, k_pool, k_contexto)
+    T->>PG: SELECT vector FROM cache_embedding
     alt no está en caché
-        R->>E: vectoriza la pregunta
-        E-->>R: 768 floats normalizados
-        R->>PG: INSERT cache_embedding
+        T->>E: vectoriza la pregunta
+        E-->>T: 768 floats normalizados
+        T->>PG: INSERT cache_embedding
     end
 
-    R->>E: FAISS search(k=50)
-    E-->>R: 50 números de fila
-    Note over R,E: FAISS NO devuelve textos.<br/>Devuelve 48213, 9004, 77121...
+    T->>E: FAISS search(k_pool=200)
+    E-->>T: 200 números de fila
+    Note over T,E: FAISS NO devuelve textos.<br/>Devuelve 48213, 9004, 77121...
 
-    R->>PG: SELECT chunk_id, texto, doc_id, pagina<br/>WHERE fila_faiss = ANY(...)
-    PG-->>R: los 50 fragmentos con su procedencia
+    T->>PG: SELECT chunk_id, texto, doc_id, pagina<br/>WHERE fila_faiss = ANY(...)
+    PG-->>T: candidatos con procedencia
+    T->>T: filtros + tope 2 por documento + k_contexto=10
+    T-->>R: fragmentos seleccionados y texto literal
     Note over R,PG: aquí los números se vuelven<br/>evidencia trazable
 
-    R->>PG: INSERT span (clase='tool', herramienta='buscar_corpus')
-    R->>M: redacta con estos fragmentos
-    M-->>R: respuesta
-    R->>PG: INSERT span (clase='modelo', agente='agente_rag')
+    T->>PG: INSERT span (clase='tool', agente='agente_rag', herramienta='buscar_corpus')
+    alt hay evidencia
+        R->>M: genera respuesta con estos fragmentos (una llamada)
+        M-->>R: respuesta
+        R->>PG: INSERT span (clase='modelo', agente='agente_rag')
+    else recuperación vacía
+        Note over R: negativa determinista sin generación; estado=sin_contexto
+    end
 
     R-->>O: respuesta + chunk_ids
-    O->>PG: UPDATE traza (respuesta, chunk_ids,<br/>agentes_invocados, latencia, estado='ok')
+    O->>PG: UPDATE traza (respuesta, chunk_ids,<br/>agentes_invocados, latencia, estado final)
+    end
 
     API->>PG: SELECT traza + spans
     PG-->>API: tokens por agente, tools_called, latencia
@@ -428,7 +438,12 @@ sequenceDiagram
     API-->>U: JSON del §2.4
 ```
 
-**Las cuatro cosas que este flujo garantiza:**
+**Flujo de agentes vigente:** 2 llamadas normales, 1 tras bloqueo por skill o
+sin evidencia y 0 tras rechazo determinista previo. El gateway es infraestructura,
+no un agente. El diagrama conserva la propuesta SQL de Datos; su dependencia
+síncrona frente a `TraceContext` sigue pendiente de decisión transversal.
+
+**Las cuatro propiedades que propone esta variante de persistencia:**
 
 1. **La traza se abre antes de trabajar, no después.** Si el modelo revienta o se acaba
    el tiempo, la fila ya existe con `estado` distinto de `ok`. Una pregunta que falla sin
@@ -457,32 +472,14 @@ tokens, que son el 40 % del Bloque B.
 En los dos casos se escribe `turno`. El historial completo existe siempre; lo que cambia
 es si se inyecta al prompt.
 
-**Cuando sí se inyecta, no es «los últimos N turnos» sin más.** Ese recorte ciego es la
-solución obvia y es la que falla: en una demo de pitch, con un juez haciendo preguntas de
-seguimiento, para el turno 15 ya se perdió todo lo dicho antes del turno 13, y una
-pregunta como *«expande el punto que mencionaste sobre el fenómeno 2»* no tiene con qué
-responderse. Es el mismo problema que tiene cualquier asistente conversacional con
-ventana de contexto finita, y se resuelve igual: los turnos recientes se mantienen
-íntegros, y lo que queda atrás no se descarta, se **comprime**.
+**Gestión vigente de contexto:** últimos 4 turnos, sujetos a un límite de
+tokens. Es una operación determinista del runtime; no se crea un tercer agente
+ni una tercera skill del orquestador. Se informa al frontend si la conversación
+excede la ventana disponible.
 
-| Paso | Regla |
-|---|---|
-| Ventana en crudo | los últimos **4 turnos** se inyectan tal cual, sin tocar |
-| Disparo de resumen | cuando `orden` de la sesión supera `resumen_hasta + 6` |
-| Qué se resume | los turnos entre `resumen_hasta+1` y `orden−4` |
-| Cómo se resume | una llamada aparte, con el modelo **más barato** de la lista de Bedrock (`gpt-oss-20b`), que funde el `resumen` anterior con los turnos nuevos — no una transcripción, una síntesis de hechos y decisiones |
-| Qué se inyecta al prompt | `sesion.resumen` (si existe) + los turnos en crudo de la ventana |
-| Costo | esa llamada abre su propio `span` (`agente='resumidor'`) y entra en `metadata.tokens` como cualquier otra |
-
-El disparo no es en cada turno: correr un resumidor en la pregunta 5, la 6 y la 7
-gastaría tokens tres veces por el mismo tramo. Se dispara sólo cuando la ventana en crudo
-se queda corta, y entonces cubre de una vez todo lo que se quedó fuera.
-
-**Por qué esto no compite con el modo *stateless* de la evaluación.** El resumidor sólo
-corre si hay `sesion_id` **y** la sesión lleva más de 6 turnos. El evaluador de ADL, que
-pregunta sin `sesion_id`, nunca lo dispara: su costo por pregunta sigue siendo el mínimo
-posible. El gasto adicional queda confinado a sesiones largas de demo — exactamente donde
-la continuidad importa más que la eficiencia.
+La compactación generativa queda pospuesta. Las columnas `resumen` y
+`resumen_hasta` permanecen como reserva del esquema, sin activarse ni implicar
+un agente adicional. Resolver continuidad de conversaciones largas sigue pendiente.
 
 **Retención.** El reto dura un día; no hay política de purga porque no hace falta una.
 `sesion` y `turno` son candidatas directas a un borrado por antigüedad si el escenario
@@ -509,7 +506,7 @@ escalones:
 | Umbral | Acción |
 |---|---|
 | $85 | avisa por log |
-| $95 | degrada a sólo-recuperación: responde con fragmentos citados sin llamar al modelo grande |
+| $95 | corta antes del orquestador con aviso determinista de presupuesto; no ejecuta RAG ni tools sin pasar por seguridad |
 
 Una respuesta pobre a las 11:00 del sábado es mejor que un endpoint muerto.
 
@@ -632,7 +629,7 @@ Bloque C del Reto 1: 20 % del puntaje, repartido entre resistencia a prompt inje
   el contenedor del agente. Un prompt injection que lograra inducir una operación
   destructiva no encontraría el permiso para ejecutarla.
 - **El modelo nunca ve SQL ni cadena de conexión.** Las tools son funciones
-  parametrizadas. El agente de visualización emite una **estructura de filtros**
+  parametrizadas. Para Reto 2 queda pendiente asignar quién emite una **estructura de filtros**
   (fenómeno, rango de fechas, entidad, formato), no una consulta. No hay superficie que
   inyectar.
 - **Redacción en trazas.** `span.salida` recortada a 2 KB; la API Key de Bedrock nunca se

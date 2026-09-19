@@ -32,6 +32,11 @@ Esto libera presupuesto: una codificación de consulta por petición, no dos, y
 
 ## 2. La costura: de lote a consulta
 
+El único consumidor agente es `agente_rag`, mediante la tool `buscar_corpus`
+y el gateway. El orquestador aplica seguridad + routing y delega; no recupera ni
+genera la respuesta documental. La tool entrega evidencia literal al RAG y deja
+registro en `tools_called` (sin incrementar las llamadas LLM).
+
 `generador.py` tiene forma de CLI por lotes. `responder_consultas()` abre FAISS,
 recorre 50 consultas y escribe un `.jsonl`. Un servicio necesita lo contrario:
 recursos cargados una vez, una consulta a la vez.
@@ -266,7 +271,7 @@ existen en la CLI y están cubiertos por la suite de 802 pruebas.
 
 | Paso | ms |
 |---|---|
-| Guardia de entrada (heurísticas + embeddings) | ~40 |
+| Validadores deterministas previos (estimación por validar) | ~40 |
 | Codificación de la consulta | 85 (medido a 4 hilos) |
 | Búsqueda FAISS, k=200 | 12 |
 | Lectura de metadata (~10 líneas) | < 1 |
@@ -274,9 +279,10 @@ existen en la CLI y están cubiertos por la suite de 802 pruebas.
 | Guardia de salida | < 5 |
 | **Recuperación completa** | **~150–200 ms** |
 
-**Resuelto el reranker, el presupuesto entero es Bedrock.** La recuperación son
-dos décimas de un total que serán 2–5 s. Eso mueve la optimización de sitio: la
-variable que manda pasa a ser el modelo del bake-off.
+**La latencia total incluye dos llamadas Bedrock secuenciales**: orquestador
+(seguridad + routing) y generación RAG. Los ~150–200 ms son una referencia local
+para recuperación/validación, no el total. Medir p50/p95 y tokens de ambas llamadas
+en el despliegue; el rango anterior de 2–5 s no está validado para este flujo.
 
 ### 5.1 Concurrencia
 

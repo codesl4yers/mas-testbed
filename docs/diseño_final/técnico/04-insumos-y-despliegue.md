@@ -146,7 +146,7 @@ fallar o a tardar un minuto, y el primero en notarlo sería el evaluador.
 { "estado": "listo",
   "indice": { "vectores": 134317, "dimension": 768, "modelo": "..." },
   "reranker": { "activo": false },
-  "config": { "modelo_qa": "...", "k_contexto": 10, "max_frag_por_doc": 2 },
+  "config": { "modelo_rag": "...", "k_contexto": 10, "max_frag_por_doc": 2 },
   "calentado": true }
 ```
 
@@ -163,8 +163,7 @@ reconstruir para cambiarlas (§A.6).
 |---|---|---|
 | `BEDROCK_API_KEY` | Runtime | Credencial. Nunca en el código ni en la imagen |
 | `AWS_REGION` | Runtime | |
-| `MODELO_QA`, `MODELO_VIZ` | Runtime | Pero congelados al publicar la ficha (doc 02 §5.1) |
-| `MODELO_ROUTER_FALLBACK` | Runtime | |
+| `MODELO_RAG`, `MODELO_ORQUESTADOR` | Runtime | Pero congelados al publicar la ficha (doc 02 §5.1) |
 | `USAR_RERANKER` | **Runtime** | `false`. Solo se enciende en una máquina con GPU |
 | `K_POOL` | Runtime | 200; FAISS cuesta lo mismo para cualquier k |
 | `MAX_FRAGMENTOS_POR_DOCUMENTO` | Runtime | 2 |
@@ -186,9 +185,8 @@ class Settings(BaseSettings):
     max_fragmentos_por_documento: int = 2
     excluir_no_respuesta: bool = True
     k_contexto: int = 10
-    modelo_qa: str
-    modelo_viz: str
-    modelo_router_fallback: str
+    modelo_rag: str
+    modelo_orquestador: str
     ficha_publicada: bool = False
 ```
 
@@ -206,7 +204,7 @@ enciende sin tocar código.
 Protegido por `ADMIN_TOKEN`. Cambia en caliente lo que no aparece en la ficha:
 `k_contexto`, `max_fragmentos_por_documento`, `excluir_no_respuesta`, `k_pool`.
 
-**Rechaza `modelo_qa` y `modelo_viz` cuando `ficha_publicada` está activa**, por
+**Rechaza `modelo_rag` y `modelo_orquestador` cuando `ficha_publicada` está activa**, por
 lo del documento 02 §5.1: el modelo declarado es un dato estructural con el que
 ADL calcula el costo.
 
@@ -238,10 +236,13 @@ Requisito obligatorio de §2.2, y se deriva solo si la ficha se genera desde
 |---|---|
 | ☐ | `GET /health` devuelve 200 con `calentado: true` |
 | ☐ | `vectores: 134317` y `dimension: 768` en la respuesta de salud |
-| ☐ | `GET /agent-card` declara el mismo modelo que `MODELO_QA` |
+| ☐ | La ficha declara `MODELO_ORQUESTADOR` y `MODELO_RAG`, con un solo subagente RAG |
 | ☐ | El `endpoint` de la ficha es el subdominio `agent....` |
 | ☐ | `POST /chat` devuelve los tres bloques de §2.4 completos |
-| ☐ | `metadata.tokens.total` distinto de cero |
+| ☐ | Consulta con evidencia: agentes `orquestador`, `agente_rag`; 2 llamadas sin reintentos |
+| ☐ | Tokens de ambas llamadas sumados; `buscar_corpus` registrada como tool del RAG |
+| ☐ | Bloqueo previo: 0 llamadas; bloqueo por skill: 1; RAG no invocado |
+| ☐ | Skills seguridad y routing versionadas y cargadas juntas por el orquestador |
 | ☐ | Un fragmento de `retrieval_context` se encuentra literal en `metadata.jsonl` |
 | ☐ | La recuperación tarda ~200 ms y `usar_reranker` sale `false` en `/health` |
 | ☐ | El frontend en `frontagent....` carga y conversa |

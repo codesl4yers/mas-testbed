@@ -4,6 +4,11 @@ CODEFEST Ad Astra 2026 · 18 sep 2026
 Estado: **borrador de trabajo**. No es definitivo; se corrige a medida que las
 cuatro pistas produzcan código y mediciones.
 
+**Decisión vigente del equipo:** dos agentes, orquestador con skills de seguridad
+y routing y RAG con tools de recuperación y generación. Flujo normal de dos
+llamadas LLM. La [arquitectura transversal](../ARQUITECTURA_VIGENTE.md) fija
+responsabilidades, IDs, casos de control y alcance pendiente de Reto 2.
+
 El alcance de este conjunto es **la interconexión entre sistemas y la
 arquitectura del software**. No especifica el comportamiento de los agentes
 —prompts, tono, estrategia de respuesta—; especifica dónde vive cada pieza, qué
@@ -28,8 +33,8 @@ AVX-512 sí, avx512_vnni no
 
 Es el hecho que más decisiones cierra. **La memoria sobra** —el servicio ronda
 1,7 GB, el 5 % de lo disponible— y **el cómputo no**: dos núcleos a 2,5 GHz dejan
-fuera cualquier cross-encoder (documento 03 §4). Con la recuperación en ~200 ms,
-el presupuesto de latencia pasa a ser Bedrock casi por entero.
+fuera cualquier cross-encoder (documento 03 §4). Con la recuperación estimada en ~200 ms,
+el presupuesto debe medir las dos llamadas Bedrock: orquestador y RAG.
 
 ## Los sistemas que hay que conectar
 
@@ -81,12 +86,13 @@ Cinco fronteras, y cada una tiene su documento:
 |---|---|---|
 | Un solo encoder (granite-311m, 768 dims) | **cerrada** — es lo que hay en `base_vectorial/` | 03 §1 |
 | Cliente Bedrock como único punto de salida | **cerrada** | 01 §3 |
-| Guardias como funciones puras en el middleware | **cerrada** | 05 §2 |
+| Dos agentes: `orquestador` + `agente_rag` | **cerrada por el equipo** | [Decisión transversal](../ARQUITECTURA_VIGENTE.md) |
+| Skills seguridad + routing en una llamada del orquestador; validadores puros alrededor | **cerrada** | 01 §3, 05 §2 |
 | `retrieval_context` = `metadata["texto"]` literal | **cerrada** | 02 §3 |
 | Ficha derivada de `settings`, campos declarados congelados al publicar | **cerrada** | 02 §5 |
 | **Reranker apagado**; denso + tope 2 frag/doc + `k_contexto` 10 | **cerrada** — 1 s/par en CPU lo hace inviable | 03 §4.8 |
 | **El grafo** | **pospuesta** por decisión del equipo | 03 §6 |
-| Modelo de QA y de visualización | **abierta** — es ahora el único presupuesto de latencia | 03 §5 |
+| Modelos de orquestador y RAG | **abierta** — candidatos del diagrama por validar | 03 §5 |
 | Índice y pesos: volumen o imagen | **abierta** — decide el tiempo de build | 04 §2 |
 
 ## Lo que este diseño da por sentado

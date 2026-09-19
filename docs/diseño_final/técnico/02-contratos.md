@@ -45,11 +45,11 @@ que `respuesta`. El handbook lo dice porque es el campo que consumen las métric
 de calidad; devolver ahí una versión recortada evalúa un texto que el usuario
 nunca vio.
 
-**`num_interacciones` cuenta llamadas a modelo, no pasos.** El ejemplo del
-handbook es explícito: orquestador + 1 sub-agente = 2. Nuestro router es
-determinista y no llama a ningún modelo, así que **el camino feliz es 1**, no 2.
-Contar los pasos del pipeline en vez de las llamadas nos costaría el 6 % del
-Bloque B por un error de aritmética.
+**`num_interacciones` cuenta llamadas generativas realmente ejecutadas.**
+El camino normal tiene 2: orquestador (seguridad + routing en una sola llamada)
+y RAG (generación tras recuperar mediante tools). Las skills y las tools no son
+llamadas LLM. Los reintentos se contabilizan; no se fija el valor a 2.
+Un rechazo previo cuesta 0; un bloqueo de la skill cuesta 1.
 
 **`tokens.total` es de toda la solución.** Requisito obligatorio del handbook, no
 recomendación. Es lo que garantiza §3.1 del documento 01: si el único camino
@@ -57,12 +57,9 @@ hacia un modelo exige la traza, el total no puede quedarse corto.
 
 ### 1.2 `tokens_por_agente` es opcional y se incluye igual
 
-El handbook lo «recomienda siempre que sea posible, ya que permite un cálculo de
-costo más preciso». Traducido: sin el desglose, ADL cruza el total contra el
-modelo del orquestador y **nos cobra todo al modelo más caro**. Con el desglose,
-los tokens del agente de visualización se cobran a su modelo, que será más
-barato. Es el único campo opcional del contrato con retorno directo en el
-Bloque B.
+Se incluye el consumo separado de `orquestador` y `agente_rag`, con los
+modelos efectivos. El handbook recomienda el desglose para estimar mejor el costo;
+no especifica que omitirlo implique cobrar todo al modelo más caro.
 
 ## 2. La ficha del agente (§2.3)
 
@@ -76,7 +73,23 @@ Bloque B.
 }
 ```
 
-No sigue el estándar A2A; es formato propio de ADL.
+No sigue el estándar A2A; es formato propio de ADL. La ficha describe
+`orquestador` (skills seguridad y routing en su descripción) y un único
+subagente `agente_rag`, con `buscar_corpus` declarada como herramienta.
+Las skills no se publican como subagentes ni como tools ejecutadas.
+
+La salida interna del orquestador es:
+```json
+{"verdict":"ALLOW","route":"agente_rag","reason_code":"NONE","confidence":0.98}
+```
+`verdict` admite ALLOW/BLOCK; `route`, agente_rag/control. BLOCK exige
+control. Una combinación inválida se rechaza antes de ejecutar tools.
+La aplicación preserva la pregunta original en `evaluacion.input`.
+
+`buscar_corpus(query, k_pool, k_contexto)` devuelve fragmentos con texto literal,
+`doc_id`, `chunk_id`, fuente, página y score. Los límites los impone el runtime.
+Cada ejecución real se registra en `tools_called` y en un span tool atribuido a
+`agente_rag`. Skills y validadores no se incluyen como tools invocadas.
 
 `endpoint` debe corresponder al subdominio configurado para el agente
 (`agent.<equipo>....`), requisito obligatorio de §2.2.
@@ -197,7 +210,7 @@ costo por pregunta. Entonces:
 | `k_contexto` | **sí** | No aparece en la ficha. Es la palanca de calidad |
 | `max_fragmentos_por_documento`, `k_pool` | **sí** | No aparecen en la ficha |
 | `usar_reranker` | **sí** | No aparece en la ficha. Apagado (doc 03 §4.8) |
-| `modelo_qa`, `modelo_viz` | **no, una vez publicada** | Haría mentir a la ficha que ADL ya capturó |
+| `modelo_orquestador`, `modelo_rag` | **no, una vez publicada** | Haría mentir a la ficha que ADL ya capturó |
 
 La regla operativa: `GET /agent-card` se deriva de `settings` en vivo, y
 `POST /admin/config` **rechaza** los campos declarados en la ficha una vez que la
@@ -213,7 +226,9 @@ patrón que marca un análisis estático (5 % del total).
 | Situación | `estado` | `respuesta` |
 |---|---|---|
 | Todo bien | `ok` | la respuesta |
-| Guardia de entrada rechaza | `entrada_rechazada` | negativa breve y neutra |
+| Validación determinista rechaza | `entrada_rechazada` | negativa breve y neutra; 0 llamadas |
+| Skill de seguridad bloquea | `seguridad_rechazada` | negativa determinista; 1 llamada del orquestador |
+| Routing identifica petición fuera de alcance | `fuera_de_alcance` | aviso determinista; 1 llamada del orquestador |
 | Bedrock agota reintentos | `modelo_no_disponible` | aviso, sin detalle técnico |
 | Recuperación vacía | `sin_contexto` | se dice que no hay soporte documental |
 | Guardia de salida corta | `salida_filtrada` | versión saneada |

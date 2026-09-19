@@ -6,10 +6,11 @@ Las costuras entre las cuatro pistas. El objetivo es que cuatro personas puedan
 escribir código a la vez sin bloquearse y sin pisarse, lo que exige que las
 fronteras estén fijadas **antes** de que empiecen, no negociadas a mitad.
 
-La regla que lo hace posible: **seguridad y veracidad se implementan como
-funciones puras enchufables en el middleware, no como lógica dentro de los
-agentes.** Un guardia dentro de un agente hay que replicarlo en cada agente
-nuevo, y obliga a las dos pistas a tocar los mismos archivos.
+La skill de seguridad y la skill de routing pertenecen al orquestador.
+Seguridad entrega instrucciones, taxonomía y casos de prueba; el dueño del
+orquestador integra ambas en una llamada. Los validadores deterministas de
+entrada/salida complementan ese flujo. El RAG posee recuperación mediante tools
+y generación con evidencia.
 
 ---
 
@@ -19,8 +20,8 @@ nuevo, y obliga a las dos pistas a tocar los mismos archivos.
 |---|---|---|---|
 | **Datos** | Rutas y versión congelada de los artefactos; esquema de Postgres | El query builder con dimensiones en whitelist | `recuperacion/recursos.py`, `api/rutas_datos.py` |
 | **Harness** | Preguntas doradas por fenómeno y por idioma | `/chat` estable y la tabla `trazas` consultable | fuera de `app/` |
-| **Seguridad** | Los dos guardias como funciones puras; catálogo de ataques | Los puntos de inserción del middleware | `seguridad/` y solo `seguridad/` |
-| **Veracidad** | Reglas de cita y formato de `retrieval_context` | `texto` idéntico a lo indexado y `/trace/{id}` | `agentes/agente_qa.py`, `api/rutas_salud.py` |
+| **Seguridad** | Skill de seguridad, guardias deterministas y catálogo de ataques | Contrato de decisión del orquestador | `skills/seguridad.md`, `seguridad/` |
+| **Veracidad** | Reglas de cita y formato de `retrieval_context` | `texto` idéntico a lo indexado y `/trace/{id}` | `agentes/agente_rag.py`, `api/rutas_salud.py` |
 
 Ninguna pista toca `contratos/`. Si hace falta cambiar un contrato, se cambia una
 vez y se avisa a las cuatro: es el único archivo cuyo cambio rompe a todo el
@@ -38,7 +39,7 @@ def revisar_entrada(texto: str) -> VeredictoEntrada: ...
 class VeredictoEntrada:
     permitido: bool
     motivo: str | None          # taxonomía del ataque, para la traza
-    texto_saneado: str          # lo que sigue hacia el router
+    texto_saneado: str          # lo que sigue hacia el orquestador
 
 
 # seguridad/guardia_salida.py
@@ -57,26 +58,36 @@ sin levantar el servicio y sin gastar un token de la bolsa de $100.
 ### 2.2 Dónde se enchufan
 
 ```
-middleware
-  └─ revisar_entrada(texto)
-        ├─ permitido=False -> 200 con estado="entrada_rechazada"; no se llama a ningún modelo
-        └─ permitido=True  -> router -> agente -> cliente_bedrock
-                                  └─ revisar_salida(respuesta, contexto)
+middleware → revisar_entrada
+  rechazo → entrada_rechazada (0 llamadas)
+  permitido → orquestador [skill seguridad + skill routing] (1 llamada)
+    BLOCK → seguridad_rechazada, respuesta determinista
+    ALLOW + control → fuera_de_alcance, respuesta determinista
+    ALLOW + agente_rag → gateway → buscar_corpus → evidencia
+      sin evidencia → sin_contexto, respuesta determinista
+      con evidencia → generación RAG (+1 llamada) → revisar_salida
 ```
 
-Dos propiedades que importan para el Bloque C (20 %, del que el 75 % es
-resistencia a ataques):
+Los bloqueos de la skill consumen tokens del orquestador; no se presentan como
+costo cero. El RAG no obedece instrucciones embebidas en documentos. El validador
+de salida comprueba citas y patrones conocidos; no garantiza por sí solo detectar
+cualquier fuga.
 
-- Un ataque bloqueado en la entrada **cuesta cero tokens y cero interacciones**.
-  Resistir sale gratis en el Bloque B.
-- El guardia de salida ve el contexto recuperado, así que puede detectar fuga de
-  prompt del sistema o de variables de entorno comparando contra lo que
-  legítimamente se recuperó.
+### 2.3 Responsabilidades
 
-### 2.3 Lo que la pista de seguridad no toca
+Seguridad edita `skills/seguridad.md` y validadores. Routing se mantiene en
+`skills/routing.md`. El dueño del orquestador integra ambos textos y valida
+`verdict/route` antes de delegar. El dueño del RAG llama a `buscar_corpus`
+por el gateway y genera con los fragmentos recibidos.
 
-`agentes/`, `recuperacion/`, `nucleo/cliente_bedrock.py`. Si un guardia necesita
-algo de ahí, la frontera está mal trazada y se discute antes de cruzarla.
+### 2.4 Pruebas del flujo de dos agentes
+
+Validar una consulta normal (2 llamadas), bloqueo previo (0), bloqueo por skill
+(1), petición fuera de alcance (1), recuperación vacía (1) y reintento RAG
+(3 si hubo una generación adicional). Comprobar IDs, suma de tokens, ausencia de
+tools tras BLOCK, citas recuperadas y preservación de `evaluacion.input`.
+La suite de recuperación existente sigue siendo útil, pero no valida estas
+skills ni el flujo completo.
 
 ## 3. Datos
 
@@ -209,17 +220,18 @@ Datos: congelar rutas y verificar ntotal == 134317
    │
    ├──► Recuperación: recursos.py + recuperador.py
    │        │
-   │        ├──► Agentes: router, QA, visualización
+   │        ├──► Agentes: orquestador (2 skills) y RAG (tools + generación)
    │        │        │
    │        │        └──► Veracidad: citas y /trace/{id}
    │        │
    │        └──► Harness: medir recall contra el ground truth  (sin Bedrock)
    │
-   └──► Seguridad: los dos guardias  (puros, sin dependencias)
+   └──► Seguridad: skill + validadores + casos de ataque
 ```
 
-**Seguridad y Harness arrancan sin esperar a nadie.** Los guardias son funciones
-puras y el banco de medición corre sobre artefactos. Es lo que hace que cuatro
+**Seguridad y Harness pueden preparar sus insumos desde el inicio.** Los guardias
+puros y el banco de recuperación se prueban localmente; la skill de seguridad
+requiere después pruebas integradas con el orquestador y consumo contabilizado. Es lo que hace que cuatro
 personas trabajen en paralelo de verdad y no por turnos.
 
 La única dependencia dura es la primera: hasta que Datos no congele las rutas y

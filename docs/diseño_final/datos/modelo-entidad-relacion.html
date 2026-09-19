@@ -249,6 +249,7 @@ erDiagram
 </pre></div>
 </section>
 <section id="operacion" hidden>
+  <p class="note"><strong>Dos agentes vigentes:</strong> <code>orquestador</code> con skills seguridad y routing en una llamada, y <code>agente_rag</code> con tools de recuperación y generación. El flujo normal tiene 2 llamadas LLM; skills y tools no añaden agentes. El historial usa una ventana determinista; resumen y Reto 2 quedan pendientes. <a href="../ARQUITECTURA_VIGENTE.md">Decisión transversal</a>.</p>
   <p class="note">Lo que ocurre mientras el sistema responde. <strong>El bloque <code>metadata</code> del &sect;2.4 se serializa desde <code>traza</code> + <code>span</code></strong>, no se recalcula: el total de tokens es la suma de los spans, y la restricción <code>modelo_sii_clase_modelo</code> impide registrar una llamada a un modelo que no cuente.</p>
   <div class="zoom">
     <button class="tool" data-z="-">&minus;</button>
@@ -266,8 +267,8 @@ erDiagram
     SESION {
         uuid sesion_id PK
         text origen "agent frontagent dashboard"
-        text resumen "compactacion de turnos antiguos"
-        int resumen_hasta "ultimo orden cubierto por resumen"
+        text resumen "reservado - compactacion pospuesta"
+        int resumen_hasta "reservado - sin uso en flujo vigente"
         timestamptz creada_en
         timestamptz actualizada_en
     }
@@ -306,7 +307,7 @@ erDiagram
         uuid traza_id FK "a traza"
         int orden "secuencia dentro de la traza"
         text clase "modelo o tool"
-        text agente "orquestador agente_rag agente_viz resumidor"
+        text agente "orquestador o agente_rag; skills no son agentes"
         text modelo FK "a tarifa - nulo si clase es tool"
         text proveedor
         text herramienta "tools_called.name"

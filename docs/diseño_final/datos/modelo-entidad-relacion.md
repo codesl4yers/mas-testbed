@@ -341,8 +341,8 @@ erDiagram
     SESION {
         uuid sesion_id PK
         text origen "agent frontagent dashboard"
-        text resumen "compactacion de turnos antiguos"
-        int resumen_hasta "ultimo orden cubierto por resumen"
+        text resumen "reservado - compactacion pospuesta"
+        int resumen_hasta "reservado - sin uso en flujo vigente"
         timestamptz creada_en
         timestamptz actualizada_en
     }
@@ -381,7 +381,7 @@ erDiagram
         uuid traza_id FK "a traza"
         int orden "secuencia dentro de la traza"
         text clase "modelo o tool"
-        text agente "orquestador agente_rag agente_viz resumidor"
+        text agente "orquestador o agente_rag; skills no son agentes"
         text modelo FK "a tarifa - nulo si clase es tool"
         text proveedor
         text herramienta "tools_called.name"
@@ -404,6 +404,14 @@ erDiagram
 
 `CACHE_EMBEDDING` y `CACHE_RESPUESTA` no aparecen: son tablas `UNLOGGED` sin relaciones,
 indexadas sólo por su clave hash.
+
+Los únicos IDs vigentes en `span.agente` y `traza.agentes_invocados` son
+`orquestador` y `agente_rag`. Las tools de recuperación se atribuyen al RAG;
+seguridad y routing se ejecutan dentro del span del orquestador. La gestión
+de contexto es determinista: `resumen` y `resumen_hasta` quedan reservados.
+El camino normal suma 2 spans de modelo; cada reintento agrega el suyo.
+Las tablas de `analitica` son preparación para Reto 2, sin implicar un tercer
+agente activo. Ver [decisión transversal](../ARQUITECTURA_VIGENTE.md).
 
 ### 4.2 DDL
 

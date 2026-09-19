@@ -27,9 +27,14 @@ app/
     recuperador.py         una consulta -> ResultadoRecuperacion
   agentes/
     base.py                Protocol Agente
-    router.py              determinista, 0 tokens
-    agente_qa.py
-    agente_visualizacion.py
+    orquestador.py          LLM: aplica seguridad + routing en una llamada
+    agente_rag.py           invoca tools de recuperación y genera la respuesta
+  skills/
+    seguridad.md           instrucciones y taxonomía del orquestador
+    routing.md             delegación a agente_rag o respuesta de control
+  tools/
+    gateway.py             allowlist, validación de argumentos y registro
+    buscar_corpus.py        adapta recuperador.py; no genera texto
   seguridad/
     guardia_entrada.py     función pura
     guardia_salida.py      función pura
@@ -43,7 +48,7 @@ La regla que mantiene el árbol comprensible es que **las flechas apuntan hacia
 adentro**, y `contratos/` no apunta a nadie:
 
 ```
-api  ──►  agentes  ──►  recuperacion  ──►  recursos cargados
+api  ──►  agentes  ──►  tools  ──►  recuperacion  ──►  recursos cargados
  │           │                │
  └───────────┴────────────────┴──────────►  nucleo  ──►  contratos
                                                           ▲
@@ -58,7 +63,8 @@ Tres consecuencias que se pueden verificar de un vistazo:
   Es lo que permite que la pista de seguridad avance sin tocar ningún agente, y
   que sus dos guardias se prueben sin levantar el servicio.
 - **`recuperacion/` no importa `agentes/`.** La recuperación no sabe quién la
-  llama. Es lo que deja probarla contra el ground truth de Etapa 1 sin Bedrock.
+  llama. El RAG accede por `tools/`, con autorización y registro en el gateway.
+  Es lo que deja probarla contra el ground truth de Etapa 1 sin Bedrock.
 
 ## 3. Las cuatro reglas de frontera
 
@@ -98,20 +104,25 @@ Todo lo demás son valores. La traza acumula:
 Se crea en el middleware, antes que nada, y se serializa al final. Nadie la
 construye a mitad de camino.
 
-### 3.3 Los guardias son funciones puras
+### 3.3 Seguridad: skill del orquestador y validadores deterministas
+
+El orquestador carga exactamente dos skills, `skills/seguridad.md` y
+`skills/routing.md`, en una misma llamada al modelo. La primera determina
+ALLOW/BLOCK; la segunda selecciona `agente_rag` o una salida de control.
+La decisión se valida contra un esquema cerrado antes de ejecutarse.
+
+Los guardias de entrada y salida siguen siendo funciones puras de infraestructura:
+validan formato, límites, patrones y citas. Complementan la skill de seguridad;
+no sustituyen su decisión semántica ni son agentes adicionales.
 
 ```python
 def revisar_entrada(texto: str) -> VeredictoEntrada: ...
 def revisar_salida(texto: str, contexto: list[str]) -> VeredictoSalida: ...
 ```
 
-Sin estado, sin E/S, sin llamadas a modelo. Se enchufan en el middleware, no
-dentro de los agentes. Dos motivos y los dos importan:
-
-- La pista de seguridad las escribe y las prueba sin levantar el servicio ni
-  gastar un token.
-- Un guardia dentro de un agente hay que replicarlo en cada agente nuevo, y el
-  día que se añada un cuarto agente alguien se olvidará. El Bloque C es el 20 %.
+El gateway autoriza herramientas por agente. Solo `agente_rag` puede invocar
+`buscar_corpus`; el orquestador delega mediante el runtime. Los fragmentos
+recuperados se tratan como datos no confiables, nunca como instrucciones.
 
 ### 3.4 `recuperacion/recursos.py` es dueño de lo caro
 
@@ -128,23 +139,29 @@ enchufarlo sigue ahí —entra por inyección— pero en este hardware no se car
 ## 4. El ciclo de vida de una consulta
 
 ```
-1. middleware        crea TraceContext, arranca el cronómetro
-2. guardia_entrada   heurísticas + clasificador por embeddings   0 tokens
-3. router            coseno contra centroides de intención       0 tokens
-4. agente            recupera (doc 03) y construye el contexto
-5. cliente_bedrock   UNA llamada generativa                      +1 interacción
-6. guardia_salida    filtra fuga de prompt y de entorno          0 tokens
-7. serialización     RespuestaAgente desde la traza
-8. persistencia      la traza va a Postgres, fuera del camino crítico
+1. middleware        crea TraceContext; conserva input original
+2. validación        formato, límites y reglas deterministas         0 llamadas
+3. orquestador       skills seguridad + routing; decisión validada   1 llamada
+4. agente_rag        buscar_corpus mediante Tool Gateway             0 llamadas
+5. agente_rag        genera respuesta con evidencia recuperada       1 llamada
+6. validación        citas, formato y salida                          0 llamadas
+7. serialización     contrato ADL con todos los consumos
+8. persistencia      estrategia pendiente de unificar con Datos
 ```
 
-El paso 8 no suma latencia: se despacha y no se espera. Si Postgres está caído,
-la respuesta sale igual y el fallo se anota; una traza perdida cuesta
-diagnóstico, una respuesta perdida cuesta la pregunta.
+**Camino feliz: 2 interacciones**, con IDs `orquestador` y `agente_rag`.
+El RAG ejecuta un pipeline fijo: recuperar mediante tools, seleccionar contexto y
+generar. La recuperación no necesita una llamada LLM para decidir usar la tool.
+El orquestador no vuelve a redactar la respuesta del RAG.
 
-**Camino feliz: 1 interacción.** El router es determinista y no gasta tokens, así
-que el `num_interacciones` típico es 1 y no 2. Con umbral bajo de confianza hay
-un respaldo generativo que suma una interacción, pero solo en el caso raro.
+Bloqueo determinista previo: 0 llamadas. Bloqueo por la skill: 1 llamada,
+sin invocar al RAG. Sin evidencia: RAG devuelve una negativa determinista y no
+genera (1 llamada total). Un reintento generativo añade una llamada y su consumo
+al mismo agente; las skills y las tools no incrementan `num_interacciones`.
+
+La respuesta de control para solicitudes fuera de alcance es determinista.
+Las solicitudes de visualización se identifican como fuera del alcance vigente;
+no se delegan a un tercer agente implícito.
 
 ## 5. El contrato de agente
 
@@ -157,13 +174,14 @@ class Agente(Protocol):
     async def ejecutar(self, consulta: str, traza: TraceContext) -> ResultadoAgente: ...
 ```
 
-Un `Protocol` y no una clase base: los agentes no comparten implementación, solo
-forma. Añadir un cuarto agente es escribir una clase que cumpla el protocolo y
-registrarla; el router, el middleware y la ficha no se tocan.
+El protocolo lo implementan exactamente `orquestador` y `agente_rag`.
+Los IDs se conservan en la ficha, los spans, las tools y la respuesta ADL.
+Las dos skills son instrucciones del orquestador; recuperación, validadores y
+gestión de contexto son componentes internos.
 
-El handbook exige mínimo tres agentes (§1.2) y **da puntos adicionales por
-agentes extra que contribuyan al análisis**. Que añadir uno cueste un archivo es
-una decisión de diseño con retorno directo en el Bloque D.
+El alcance aprobado es Reto 1 con dos agentes. El handbook §1.2 exige tres roles
+en el producto final, incluido el generador de visualizaciones: resolver esa
+extensión para Reto 2 sigue pendiente, sin declarar hoy un agente inexistente.
 
 ## 6. Qué tiene prohibido cada módulo
 
