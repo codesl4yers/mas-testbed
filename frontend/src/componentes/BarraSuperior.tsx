@@ -66,7 +66,7 @@ export function BarraSuperior({
         <span className="barra__sello" aria-hidden="true" />
         <div className="barra__texto">
           <span className="barra__titulo">Ad Astra</span>
-          <span className="barra__subtitulo">Asistente y tablero analítico</span>
+          <span className="barra__subtitulo">Orión · Asistente y tablero analítico</span>
         </div>
       </div>
 

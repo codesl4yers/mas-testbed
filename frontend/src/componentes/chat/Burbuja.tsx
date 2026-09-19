@@ -14,28 +14,20 @@ interface Props {
   alVerEnTablero: (conjuntoId: string) => void
 }
 
+// Sin avatar ni encabezado: quién habla se lee por el color y la alineación
+// de la burbuja (`.mensaje--usuario` / `.mensaje--agente`). El nombre y la
+// hora, que ya no se ven, se conservan como nombre accesible del turno.
 export function Burbuja({ mensaje, alVerEnTablero }: Props) {
   const esUsuario = mensaje.rol === 'usuario'
   const [resaltado, setResaltado] = useState<PeticionResaltado | null>(null)
   const idPanel = `fuentes-${mensaje.id}`
 
   return (
-    <article className={`mensaje ${esUsuario ? 'mensaje--usuario' : 'mensaje--agente'}`}>
-      <div
-        className={`mensaje__avatar ${esUsuario ? 'mensaje__avatar--usuario' : 'mensaje__avatar--agente'}`}
-        aria-hidden="true"
-      >
-        <Icono nombre={esUsuario ? 'persona' : 'agente'} tam={17} />
-      </div>
-
-      <div className="mensaje__cuerpo">
-        <header className="mensaje__cabecera">
-          <span className="mensaje__autor">{esUsuario ? 'Tú' : 'Asistente Ad Astra'}</span>
-          <time className="mensaje__hora mono" dateTime={new Date(mensaje.creadoEn).toISOString()}>
-            {hora(mensaje.creadoEn)}
-          </time>
-        </header>
-
+    <article
+      className={`mensaje ${esUsuario ? 'mensaje--usuario' : 'mensaje--agente'}`}
+      aria-label={`${esUsuario ? 'Tú' : 'Orión'}, ${hora(mensaje.creadoEn)}`}
+    >
+      <div className="globo">
         {mensaje.adjuntos && mensaje.adjuntos.length > 0 && (
           <AdjuntosDelMensaje adjuntos={mensaje.adjuntos} />
         )}

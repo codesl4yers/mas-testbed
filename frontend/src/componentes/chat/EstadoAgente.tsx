@@ -1,12 +1,6 @@
 import type { EstadoAgente as Estado } from '../../tipos'
-import { Icono } from '../ui/Icono'
 import { Radar } from './Radar'
 import { TrazaBusqueda } from './TrazaBusqueda'
-
-const NOMBRE_AGENTE: Record<string, string> = {
-  orquestador: 'Orquestador',
-  agente_rag: 'Agente RAG',
-}
 
 const ROTULO: Record<Estado['fase'], string> = {
   inactivo: '',
@@ -20,29 +14,22 @@ interface Props {
   estado: Estado
 }
 
-/** Bloque vivo que reemplaza a la respuesta mientras el sistema trabaja. */
+/** Bloque vivo que reemplaza a la respuesta mientras el sistema trabaja. Se
+ *  presenta como una burbuja más de Orión: sin desglosar orquestador/agente
+ *  RAG, que es ruido para quien solo quiere saber qué está pasando. */
 export function EstadoAgente({ estado }: Props) {
   if (estado.fase === 'inactivo') return null
 
-  const nombre = NOMBRE_AGENTE[estado.agente] ?? estado.agente
-
   return (
     <article className="mensaje mensaje--agente">
-      <div className="mensaje__avatar mensaje__avatar--agente" aria-hidden="true">
-        <Icono nombre="agente" tam={17} />
-      </div>
-
-      <div className="mensaje__cuerpo">
-        <header className="mensaje__cabecera">
-          <span className="mensaje__autor">{nombre}</span>
-          <span className="chip chip--trabajo">
-            <span className="pulso" aria-hidden="true" />
-            {ROTULO[estado.fase]}
-          </span>
-        </header>
+      <div className="globo">
+        <span className="chip chip--trabajo">
+          <span className="pulso" aria-hidden="true" />
+          {ROTULO[estado.fase]}
+        </span>
 
         {estado.fase === 'enrutando' && (
-          <div className="estado estado--ruta">
+          <div className="estado">
             <span className="estado__puntos" aria-hidden="true">
               <i /><i /><i />
             </span>
@@ -51,7 +38,7 @@ export function EstadoAgente({ estado }: Props) {
         )}
 
         {estado.fase === 'pensando' && (
-          <div className="estado estado--pensando">
+          <div className="estado">
             <Radar />
             <div>
               <p className="estado__detalle">{estado.detalle}</p>

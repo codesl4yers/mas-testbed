@@ -22,7 +22,7 @@ function montar() {
 }
 
 function campo() {
-  return screen.getByLabelText('Escribe tu pregunta al asistente')
+  return screen.getByLabelText('Escribe tu pregunta a Orión')
 }
 
 describe('Redactor con adjuntos', () => {
