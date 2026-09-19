@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { hora } from '../../lib/formato'
+import { descripcionCita, segmentarCitas } from '../../lib/citas'
 import { MAPA_CONJUNTOS } from '../../datos/conjuntos'
 import type { Mensaje } from '../../tipos'
 import { Icono } from '../ui/Icono'
-import { Fuentes } from './Fuentes'
+import { Fuentes, type PeticionResaltado } from './Fuentes'
 import { Metadata } from './Metadata'
 
 interface Props {
@@ -13,6 +15,8 @@ interface Props {
 
 export function Burbuja({ mensaje, alVerEnTablero }: Props) {
   const esUsuario = mensaje.rol === 'usuario'
+  const [resaltado, setResaltado] = useState<PeticionResaltado | null>(null)
+  const idPanel = `fuentes-${mensaje.id}`
 
   return (
     <article className={`mensaje ${esUsuario ? 'mensaje--usuario' : 'mensaje--agente'}`}>
@@ -33,7 +37,27 @@ export function Burbuja({ mensaje, alVerEnTablero }: Props) {
 
         <div className={`mensaje__texto ${mensaje.fallido ? 'mensaje__texto--error' : ''}`}>
           {mensaje.texto.split('\n\n').map((parrafo, indice) => (
-            <p key={indice}>{parrafo}</p>
+            <p key={indice}>
+              {segmentarCitas(parrafo, mensaje.fuentes).map((segmento, posicion) =>
+                segmento.tipo === 'texto' ? (
+                  segmento.texto
+                ) : (
+                  <button
+                    key={posicion}
+                    type="button"
+                    className="cita"
+                    title={descripcionCita(segmento.fragmento)}
+                    aria-label={descripcionCita(segmento.fragmento)}
+                    aria-controls={`${idPanel}-${segmento.fragmento.chunk_id}`}
+                    onClick={() =>
+                      setResaltado({ chunkId: segmento.fragmento.chunk_id, sello: Date.now() })
+                    }
+                  >
+                    {segmento.texto}
+                  </button>
+                ),
+              )}
+            </p>
           ))}
         </div>
 
@@ -54,7 +78,9 @@ export function Burbuja({ mensaje, alVerEnTablero }: Props) {
           </div>
         )}
 
-        {mensaje.fuentes && <Fuentes fuentes={mensaje.fuentes} />}
+        {mensaje.fuentes && (
+          <Fuentes fuentes={mensaje.fuentes} idPanel={idPanel} resaltado={resaltado} />
+        )}
         {mensaje.metadata && <Metadata metadata={mensaje.metadata} />}
       </div>
     </article>

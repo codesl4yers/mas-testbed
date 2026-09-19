@@ -27,7 +27,7 @@ export const CONVERSACIONES_DEMO: Conversacion[] = [
         id: 'm2',
         rol: 'agente',
         texto:
-          'Los eventos de fragmentación, no los lanzamientos, son la principal fuente de nuevos objetos catalogados en órbita baja. El efecto se observa en el aumento de maniobras de evasión reportadas por operadores comerciales entre los 500 y 600 kilómetros de altitud.',
+          'Los eventos de fragmentación, no los lanzamientos, son la principal fuente de nuevos objetos catalogados en órbita baja [DOC-0507]. El efecto se observa en el aumento de maniobras de evasión reportadas por operadores comerciales entre los 500 y 600 kilómetros de altitud [DOC-0512].',
         creadoEn: ahora - 2 * 3_600_000,
         fuentes: [...fragmento('DOC-0507'), ...fragmento('DOC-0512')],
         conjuntos: ['matriz-entidad-documento'],

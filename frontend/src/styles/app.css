@@ -481,6 +481,29 @@
   color: var(--critico-tinta);
 }
 
+/* Cita en linea resuelta: enlaza la afirmacion con su fragmento en el panel
+   de fuentes. Es un boton porque el destino esta en la misma pagina, pero se
+   lee y se ve como un hipervinculo. */
+.cita {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--marca);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+  white-space: normal;
+}
+
+.cita:hover {
+  color: var(--marca-fuerte);
+  background: var(--marca-tenue);
+  border-radius: var(--radio-sm);
+  text-decoration-thickness: 2px;
+}
+
 .mensaje__vistas {
   display: flex;
   flex-wrap: wrap;
@@ -833,6 +856,12 @@
   border-left: 3px solid var(--marca);
   border-radius: var(--radio-md);
   background: var(--superficie);
+}
+
+.fuentes__item--resaltado {
+  border-color: var(--borde-marca);
+  border-left-color: var(--marca);
+  background: var(--marca-tenue);
 }
 
 .fuentes__encabezado {

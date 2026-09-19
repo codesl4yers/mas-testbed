@@ -74,7 +74,7 @@ const REGLAS: Regla[] = [
       consulta: 'residuos orbitales órbita baja maniobras de evasión mitigación',
       hallazgos: porDoc('DOC-0507', 'DOC-0512', 'DOC-0533'),
       respuesta:
-        'El corpus describe la órbita baja como un entorno cada vez más congestionado: los eventos de fragmentación, y no los lanzamientos, son la principal fuente de nuevos residuos catalogados. El efecto práctico aparece en las maniobras de evasión reportadas por operadores comerciales, que se concentran entre los 500 y 600 kilómetros de altitud, justo donde se despliegan las constelaciones masivas.\n\nEn el plano normativo, las directrices de mitigación fijan un plazo máximo de veinticinco años para desorbitar un satélite tras el fin de su vida útil, aunque varias jurisdicciones ya lo están reduciendo.',
+        'El corpus describe la órbita baja como un entorno cada vez más congestionado: los eventos de fragmentación, y no los lanzamientos, son la principal fuente de nuevos residuos catalogados [DOC-0507]. El efecto práctico aparece en las maniobras de evasión reportadas por operadores comerciales, que se concentran entre los 500 y 600 kilómetros de altitud, justo donde se despliegan las constelaciones masivas [DOC-0512].\n\nEn el plano normativo, las directrices de mitigación fijan un plazo máximo de veinticinco años para desorbitar un satélite tras el fin de su vida útil, aunque varias jurisdicciones ya lo están reduciendo [DOC-0533].',
       conjuntos: ['matriz-entidad-documento'],
       metadata: metadata(['orquestador', 'agente_rag'], 'meta.llama3-3-70b-instruct', [710, 230], 2340),
     },
@@ -89,7 +89,7 @@ const REGLAS: Regla[] = [
       consulta: 'control humano significativo autonomía sistemas no tripulados doctrina',
       hallazgos: porDoc('DOC-0142', 'DOC-0088', 'DOC-0311'),
       respuesta:
-        'Las fuentes coinciden en un principio: la decisión de empleo de fuerza permanece bajo supervisión de un operador identificable, incluso cuando el sistema es autónomo en detección y clasificación. Es el llamado control humano significativo.\n\nLa doctrina conjunta ordena la integración de plataformas no tripuladas en tres niveles —enlace de datos, delegación de tareas y evaluación posterior de la misión—, y el informe sectorial matiza dónde se ha invertido de verdad: entre 2021 y 2024 la adopción se concentró en analítica de imágenes y mantenimiento predictivo, por encima de las aplicaciones de mando y control.',
+        'Las fuentes coinciden en un principio: la decisión de empleo de fuerza permanece bajo supervisión de un operador identificable, incluso cuando el sistema es autónomo en detección y clasificación. Es el llamado control humano significativo [DOC-0142].\n\nLa doctrina conjunta ordena la integración de plataformas no tripuladas en tres niveles —enlace de datos, delegación de tareas y evaluación posterior de la misión— [DOC-0088], y el informe sectorial matiza dónde se ha invertido de verdad: entre 2021 y 2024 la adopción se concentró en analítica de imágenes y mantenimiento predictivo, por encima de las aplicaciones de mando y control [DOC-0311].',
       conjuntos: [],
       metadata: metadata(['orquestador', 'agente_rag'], 'meta.llama3-3-70b-instruct', [684, 268], 2110),
     },
@@ -104,7 +104,7 @@ const REGLAS: Regla[] = [
       consulta: 'dinámicas territoriales corredores unidad administrativa municipio',
       hallazgos: porDoc('DOC-0771', 'DOC-0790', 'DOC-0804'),
       respuesta:
-        'El corpus describe los corredores de actividad ilegal en la cuenca amazónica como redes con nodos logísticos estables y rutas variables. Esa forma es justamente la que complica atribuir el fenómeno a una unidad administrativa: lo estable son los nodos, no las fronteras.\n\nPara el análisis, la unidad mínima disponible es el municipio, y las comparaciones transfronterizas se agregan a departamento o provincia equivalente. La serie de prensa regional muestra picos asociados a hitos legislativos e incidentes puntuales sobre una línea de base creciente desde 2022.',
+        'El corpus describe los corredores de actividad ilegal en la cuenca amazónica como redes con nodos logísticos estables y rutas variables [DOC-0771]. Esa forma es justamente la que complica atribuir el fenómeno a una unidad administrativa: lo estable son los nodos, no las fronteras.\n\nPara el análisis, la unidad mínima disponible es el municipio, y las comparaciones transfronterizas se agregan a departamento o provincia equivalente [DOC-0790]. La serie de prensa regional muestra picos asociados a hitos legislativos e incidentes puntuales sobre una línea de base creciente desde 2022 [DOC-0804].',
       conjuntos: ['mapa-territorial'],
       metadata: metadata(['orquestador', 'agente_rag'], 'meta.llama3-3-70b-instruct', [742, 254], 2580),
     },
