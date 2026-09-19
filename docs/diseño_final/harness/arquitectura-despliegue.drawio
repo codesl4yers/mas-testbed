@@ -1,81 +1,50 @@
-<mxfile host="app.diagrams.net" modified="2026-09-19T12:00:00.000Z" agent="Codex" version="24.7.17">
-  <diagram id="deployment-v1" name="Despliegue Coolify">
-    <mxGraphModel dx="1800" dy="1050" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1800" pageHeight="1100" math="0" shadow="0">
+<mxfile host="app.diagrams.net" modified="2026-09-19T19:00:00.000Z" agent="Claude Code" version="24.7.17">
+  <diagram id="deployment-v3" name="Despliegue Coolify">
+    <mxGraphModel dx="1150" dy="600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1150" pageHeight="600" math="0" shadow="0">
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
-
-        <mxCell id="title" value="&lt;b&gt;Arquitectura de despliegue — Coolify&lt;/b&gt;&lt;br&gt;Estado objetivo; conexión Git por SSH todavía pendiente" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=20;fontColor=#1f2937;" vertex="1" parent="1">
-          <mxGeometry x="40" y="20" width="1200" height="60" as="geometry"/>
+        <mxCell id="title" value="Arquitectura de despliegue" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="600" height="50" as="geometry"/>
         </mxCell>
-
-        <mxCell id="users" value="&lt;b&gt;Usuarios / Evaluador ADL&lt;/b&gt;&lt;br&gt;HTTPS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" vertex="1" parent="1">
-          <mxGeometry x="40" y="170" width="230" height="70" as="geometry"/>
+        <mxCell id="server" value="Servidor Coolify" style="swimlane;html=1;startSize=30;rounded=1;fillColor=#f5f5f5;strokeColor=#666666;fontStyle=1;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="220" y="90" width="660" height="440" as="geometry"/>
         </mxCell>
-        <mxCell id="github" value="&lt;b&gt;GitHub · repositorio privado&lt;/b&gt;&lt;br&gt;código · Dockerfile · migraciones&lt;br&gt;skills y configuración sin secretos" style="shape=folder;tabWidth=60;tabHeight=20;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;" vertex="1" parent="1">
-          <mxGeometry x="40" y="390" width="280" height="110" as="geometry"/>
+        <mxCell id="user" value="Usuario" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="40" y="220" width="140" height="60" as="geometry"/>
         </mxCell>
-        <mxCell id="ssh-note" value="&lt;b&gt;Próximo paso&lt;/b&gt;&lt;br&gt;registrar deploy key SSH de sólo lectura&lt;br&gt;y conectar el repo con Coolify" style="shape=note;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="40" y="560" width="280" height="100" as="geometry"/>
+        <mxCell id="proxy" value="Proxy HTTPS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="250" y="220" width="150" height="60" as="geometry"/>
         </mxCell>
-
-        <mxCell id="server" value="SERVIDOR · COOLIFY" style="swimlane;html=1;startSize=34;rounded=1;fillColor=#f5f5f5;strokeColor=#666666;fontStyle=1;fontSize=15;" vertex="1" parent="1">
-          <mxGeometry x="390" y="100" width="970" height="850" as="geometry"/>
+        <mxCell id="frontend" value="Frontend" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="460" y="140" width="150" height="60" as="geometry"/>
         </mxCell>
-        <mxCell id="proxy" value="&lt;b&gt;Coolify Proxy / TLS&lt;/b&gt;&lt;br&gt;agent.&amp;lt;equipo&amp;gt; · frontagent.&amp;lt;equipo&amp;gt;&lt;br&gt;healthcheck antes de enrutar" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;" vertex="1" parent="1">
-          <mxGeometry x="450" y="170" width="360" height="90" as="geometry"/>
+        <mxCell id="api" value="Agent API" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="460" y="300" width="150" height="60" as="geometry"/>
         </mxCell>
-        <mxCell id="coolify" value="&lt;b&gt;Coolify build/deploy&lt;/b&gt;&lt;br&gt;clona por SSH · construye imagen&lt;br&gt;rolling deploy · rollback por tag" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;" vertex="1" parent="1">
-          <mxGeometry x="900" y="170" width="340" height="90" as="geometry"/>
+        <mxCell id="index" value="Índice RAG" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="700" y="200" width="140" height="80" as="geometry"/>
         </mxCell>
-        <mxCell id="frontend" value="&lt;b&gt;Contenedor frontend&lt;/b&gt;&lt;br&gt;chat · estático&lt;br&gt;sin acceso directo a datos" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="460" y="340" width="250" height="90" as="geometry"/>
+        <mxCell id="pg" value="PostgreSQL" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="700" y="380" width="140" height="80" as="geometry"/>
         </mxCell>
-        <mxCell id="app" value="&lt;b&gt;Contenedor agent-api&lt;/b&gt;&lt;br&gt;FastAPI · grafo de dos agentes&lt;br&gt;2 skills · Tool Gateway&lt;br&gt;TraceContext en RAM" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;fontSize=13;" vertex="1" parent="1">
-          <mxGeometry x="780" y="320" width="300" height="130" as="geometry"/>
+        <mxCell id="coolify" value="Build y deploy" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="250" y="430" width="150" height="60" as="geometry"/>
         </mxCell>
-        <mxCell id="env" value="&lt;b&gt;Variables / secretos Coolify&lt;/b&gt;&lt;br&gt;MODEL_RUNTIME_ID · MODEL_PROVIDER&lt;br&gt;POSTGRES_DSN · ADMIN_TOKEN&lt;br&gt;PRESUPUESTO_USD_POR_TURNO=0.500000" style="shape=note;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="1110" y="320" width="210" height="130" as="geometry"/>
+        <mxCell id="github" value="GitHub" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="40" y="430" width="140" height="60" as="geometry"/>
         </mxCell>
-        <mxCell id="image" value="&lt;b&gt;Imagen versionada&lt;/b&gt;&lt;br&gt;código + dependencias&lt;br&gt;pesos Granite por SHA&lt;br&gt;HF_HUB_OFFLINE=1" style="shape=package;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="470" y="540" width="250" height="110" as="geometry"/>
+        <mxCell id="llm" value="LLM (LiteLLM)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="940" y="300" width="160" height="60" as="geometry"/>
         </mxCell>
-        <mxCell id="rag-volume" value="&lt;b&gt;Volumen persistente /datos · RO&lt;/b&gt;&lt;br&gt;index.faiss · metadata.jsonl&lt;br&gt;reporte_indice.json&lt;br&gt;versionado por manifest + checksum" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="780" y="530" width="290" height="130" as="geometry"/>
-        </mxCell>
-        <mxCell id="postgres" value="&lt;b&gt;PostgreSQL&lt;/b&gt;&lt;br&gt;trazas · spans · operación&lt;br&gt;migraciones 001…006&lt;br&gt;permisos 900 separados" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="1110" y="530" width="210" height="130" as="geometry"/>
-        </mxCell>
-        <mxCell id="pg-volume" value="&lt;b&gt;Volumen pgdata&lt;/b&gt;&lt;br&gt;durable · backup externo&lt;br&gt;credencial fuera de Git" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="1125" y="735" width="180" height="90" as="geometry"/>
-        </mxCell>
-        <mxCell id="health" value="&lt;b&gt;/health listo sólo después de warm-up&lt;/b&gt;&lt;br&gt;índice + encoder + configuración efectiva&lt;br&gt;modelo, K y presupuesto visibles" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="700" y="740" width="320" height="90" as="geometry"/>
-        </mxCell>
-
-        <mxCell id="inference" value="&lt;b&gt;Servicio externo de inferencia&lt;/b&gt;&lt;br&gt;un proveedor/runtime por despliegue&lt;br&gt;Meta Llama 3.3 70B Instruct&lt;br&gt;o Qwen3-Next-80B-A3B&lt;br&gt;no consume RAM del servidor Coolify" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=13;" vertex="1" parent="1">
-          <mxGeometry x="1450" y="270" width="300" height="150" as="geometry"/>
-        </mxCell>
-        <mxCell id="backup" value="&lt;b&gt;Backup externo&lt;/b&gt;&lt;br&gt;pg_dump/retención + copia del manifest RAG&lt;br&gt;fuera del disco único del servidor" style="shape=cloud;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="1450" y="650" width="300" height="110" as="geometry"/>
-        </mxCell>
-
-        <mxCell id="e1" edge="1" parent="1" source="users" target="proxy" value="HTTPS" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e2" edge="1" parent="1" source="github" target="coolify" value="SSH · pendiente" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;strokeColor=#d79b00;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e3" edge="1" parent="1" source="ssh-note" target="github" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=open;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e4" edge="1" parent="1" source="coolify" target="image" value="build" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e5" edge="1" parent="1" source="image" target="app" value="deploy" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e6" edge="1" parent="1" source="proxy" target="frontend" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e7" edge="1" parent="1" source="proxy" target="app" value="/chat · /health" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e8" edge="1" parent="1" source="frontend" target="app" value="API interna" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e9" edge="1" parent="1" source="env" target="app" value="inyecta" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=open;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e10" edge="1" parent="1" source="app" target="rag-volume" value="mount /datos:ro" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e11" edge="1" parent="1" source="app" target="postgres" value="TLS / red privada" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e12" edge="1" parent="1" source="postgres" target="pg-volume" value="persistencia" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e13" edge="1" parent="1" source="app" target="inference" value="HTTPS saliente" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;strokeColor=#d79b00;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e14" edge="1" parent="1" source="app" target="health" value="warm-up" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e15" edge="1" parent="1" source="postgres" target="backup" value="backup" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e16" edge="1" parent="1" source="rag-volume" target="backup" value="manifest + checksum" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="user" target="proxy" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="proxy" target="frontend" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="proxy" target="api" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="api" target="index" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="api" target="pg" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;dashed=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="api" target="llm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;dashed=1;strokeColor=#d6b656;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e7" edge="1" parent="1" source="github" target="coolify" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e8" edge="1" parent="1" source="coolify" target="api" value="deploy" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;dashed=1;fontSize=13;"><mxGeometry relative="1" as="geometry"/></mxCell>
       </root>
     </mxGraphModel>
   </diagram>
