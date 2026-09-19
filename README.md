@@ -61,7 +61,7 @@ declara en `metadata.modo_simulado`.
 
 ```bash
 # Python local; la primera ejecución descarga/cachea el encoder Granite.
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+python -m uvicorn app.main:app --env-file .env.local --host 127.0.0.1 --port 8000
 
 # o Docker Compose; monta el índice como /datos:ro y conserva la caché del modelo.
 docker compose up --build
@@ -82,6 +82,12 @@ configura `MODEL_PROVIDER`, `MODEL_API_BASE`, `MODEL_API_KEY`,
 el arranque con proveedor real si no puede aplicar el máximo de USD 0,50 por
 turno. `docker compose` usa el target `local`; el target final `production` del
 Dockerfile hornea en la imagen la revisión inmutable del encoder para Coolify.
+
+Antes de levantar el servicio, copia `.env.example` como `.env.local` y completa
+el endpoint LiteLLM terminado en `/v1`, su key, el alias del modelo y sus tarifas
+efectivas. `.env.local` está ignorado por Git. Con el servicio arriba, ejecuta
+`powershell -File scripts/test_mvp.ps1` para probar salud, recuperación, bloqueo,
+idempotencia y acceso protegido a la traza sin imprimir credenciales.
 
 Para el OCR hace falta además el binario de **Tesseract**, que no se instala con
 `pip` (`pytesseract` es solo el envoltorio). Con los idiomas `spa+eng+por`: en

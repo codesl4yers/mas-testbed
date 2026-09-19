@@ -5,20 +5,10 @@ services:
       target: local
     ports:
       - "8000:8000"
+    env_file:
+      - .env.local
     environment:
-      MODEL_PROVIDER: ${MODEL_PROVIDER:-mock}
-      MODEL_API_BASE: ${MODEL_API_BASE:-}
-      MODEL_API_KEY: ${MODEL_API_KEY:-}
-      MODEL_RUNTIME_ID: ${MODEL_RUNTIME_ID:-mock-local}
-      MODELO_AGENTES: ${MODELO_AGENTES:-Meta Llama 3.3 70B Instruct}
-      PRECIO_INPUT_USD_POR_MILLON: ${PRECIO_INPUT_USD_POR_MILLON:-0}
-      PRECIO_OUTPUT_USD_POR_MILLON: ${PRECIO_OUTPUT_USD_POR_MILLON:-0}
-      ADMIN_TOKEN: ${ADMIN_TOKEN:-local-dev-only}
       RUTA_DATOS: /datos
-      K_POOL: "200"
-      K_CONTEXTO: "10"
-      MAX_FRAGMENTOS_POR_DOCUMENTO: "2"
-      PRESUPUESTO_USD_POR_TURNO: "0.500000"
     volumes:
       - ./base_vectorial/encoder_granite-embedding-311m-multilingual-r2:/datos:ro
       - hf-cache:/cache/huggingface
