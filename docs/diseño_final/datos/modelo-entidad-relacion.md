@@ -7,6 +7,11 @@ Documento formal del modelo de datos: entidades, atributos, dominios, cardinalid
 reglas de integridad. La narrativa, el porqué de cada decisión y los diagramas de
 arquitectura están en [`documentacion.md`](documentacion.md).
 
+El SQL mostrado aquí es referencia del diseño. Antes de crear la base se extrae a
+migraciones ejecutables ordenadas por dependencias. Estructura y permisos viajan
+separados; ver [`migraciones/README.md`](migraciones/README.md). Ninguna migración
+ha sido ejecutada todavía.
+
 **16 tablas y 5 vistas materializadas**, repartidas en tres esquemas de un mismo
 PostgreSQL. La separación no es de orden, es **de permisos**: el rol `agente` lee
 `conocimiento` y `analitica`, escribe en `operacion`, y no puede hacer nada más.
@@ -395,7 +400,7 @@ erDiagram
     }
 
     TARIFA {
-        text modelo PK "gpt-oss-120b llama-3.3-70b-instruct..."
+        text modelo PK "ID Bedrock de Qwen o Llama"
         text proveedor "openai meta mistral deepseek qwen google"
         numeric usd_por_millon_entrada
         numeric usd_por_millon_salida
@@ -457,6 +462,13 @@ CREATE TABLE operacion.traza (
 CREATE INDEX ON operacion.traza (iniciada_en);
 CREATE INDEX ON operacion.traza (estado) WHERE estado <> 'ok';
 
+CREATE TABLE operacion.tarifa (
+  modelo                 text PRIMARY KEY,
+  proveedor              text NOT NULL,
+  usd_por_millon_entrada numeric(10,4) NOT NULL,
+  usd_por_millon_salida  numeric(10,4) NOT NULL
+);
+
 CREATE TABLE operacion.span (
   span_id        bigserial PRIMARY KEY,
   traza_id       uuid NOT NULL REFERENCES operacion.traza ON DELETE CASCADE,
@@ -480,13 +492,6 @@ CREATE TABLE operacion.span (
 );
 CREATE INDEX ON operacion.span (traza_id, orden);
 
-CREATE TABLE operacion.tarifa (
-  modelo                 text PRIMARY KEY,
-  proveedor              text NOT NULL,
-  usd_por_millon_entrada numeric(10,4) NOT NULL,
-  usd_por_millon_salida  numeric(10,4) NOT NULL
-);
-
 CREATE UNLOGGED TABLE operacion.cache_embedding (
   clave     text PRIMARY KEY,
   vector    bytea NOT NULL,
@@ -501,8 +506,8 @@ CREATE UNLOGGED TABLE operacion.cache_respuesta (
 );
 
 CREATE VIEW operacion.gasto AS
-  SELECT sum(costo_usd)          AS usd_consumido,
-         100 - sum(costo_usd)    AS usd_restante,
+  SELECT COALESCE(sum(costo_usd), 0)       AS usd_consumido,
+         100 - COALESCE(sum(costo_usd), 0) AS usd_restante,
          count(*)                AS n_respuestas,
          avg(latencia_ms)        AS latencia_media_ms,
          avg(tokens_total)       AS tokens_medios
@@ -682,7 +687,10 @@ Toda vista conserva el camino de vuelta: `documentos_por_mes` lleva `doc_ids`,
 
 ---
 
-## 6. Roles y permisos
+## 6. Roles y permisos — migración separada
+
+Este bloque se ejecuta después de tablas, vistas e índices y con una identidad
+administradora. No se mezcla con las migraciones estructurales.
 
 ```sql
 CREATE ROLE agente   LOGIN;
@@ -692,11 +700,18 @@ GRANT USAGE ON SCHEMA conocimiento, analitica, operacion TO agente;
 GRANT SELECT ON ALL TABLES IN SCHEMA conocimiento TO agente;
 GRANT SELECT ON ALL TABLES IN SCHEMA analitica    TO agente;
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA operacion TO agente;
+GRANT INSERT ON analitica.solicitud_visualizacion TO agente;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA operacion TO agente;
 
 -- El cargador es dueño del esquema; su credencial NO vive en el
 -- contenedor del agente.
 ALTER SCHEMA conocimiento OWNER TO cargador;
 ALTER SCHEMA analitica    OWNER TO cargador;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE cargador IN SCHEMA operacion
+  GRANT SELECT, INSERT, UPDATE ON TABLES TO agente;
+ALTER DEFAULT PRIVILEGES FOR ROLE cargador IN SCHEMA operacion
+  GRANT USAGE, SELECT ON SEQUENCES TO agente;
 ```
 
 El rol `agente` no puede hacer `DELETE` en ninguna parte ni escribir una sola fila en

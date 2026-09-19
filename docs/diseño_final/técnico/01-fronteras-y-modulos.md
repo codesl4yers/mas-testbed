@@ -104,6 +104,11 @@ Todo lo demás son valores. La traza acumula:
 Se crea en el middleware, antes que nada, y se serializa al final. Nadie la
 construye a mitad de camino.
 
+Es el contrato de estado mutable entre Orquestador y RAG durante una petición.
+Vive en la memoria del proceso servidor y desaparece al terminar la ejecución.
+La respuesta se construye desde este objeto; PostgreSQL recibe después la copia
+durable de la traza y sus spans.
+
 ### 3.3 Seguridad: skill del orquestador y validadores deterministas
 
 El orquestador carga exactamente dos skills, `skills/seguridad.md` y
@@ -146,7 +151,7 @@ enchufarlo sigue ahí —entra por inyección— pero en este hardware no se car
 5. agente_rag        genera respuesta con evidencia recuperada       1 llamada
 6. validación        citas, formato y salida                          0 llamadas
 7. serialización     contrato ADL con todos los consumos
-8. persistencia      estrategia pendiente de unificar con Datos
+8. persistencia      copia durable de TraceContext y spans a PostgreSQL
 ```
 
 **Camino feliz: 2 interacciones**, con IDs `orquestador` y `agente_rag`.

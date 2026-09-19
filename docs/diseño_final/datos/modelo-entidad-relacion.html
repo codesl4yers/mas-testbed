@@ -250,7 +250,7 @@ erDiagram
 </section>
 <section id="operacion" hidden>
   <p class="note"><strong>Dos agentes vigentes:</strong> <code>orquestador</code> con skills seguridad y routing en una llamada, y <code>agente_rag</code> con tools de recuperación y generación. El flujo normal tiene 2 llamadas LLM; skills y tools no añaden agentes. El historial usa una ventana determinista; resumen y Reto 2 quedan pendientes. <a href="../ARQUITECTURA_VIGENTE.md">Decisión transversal</a>.</p>
-  <p class="note">Lo que ocurre mientras el sistema responde. <strong>El bloque <code>metadata</code> del &sect;2.4 se serializa desde <code>traza</code> + <code>span</code></strong>, no se recalcula: el total de tokens es la suma de los spans, y la restricción <code>modelo_sii_clase_modelo</code> impide registrar una llamada a un modelo que no cuente.</p>
+  <p class="note">Lo que ocurre mientras el sistema responde. <strong>El bloque <code>metadata</code> del &sect;2.4 se serializa desde <code>TraceContext</code></strong> en memoria runtime; PostgreSQL recibe después la copia durable de <code>traza</code> + <code>span</code>.</p>
   <div class="zoom">
     <button class="tool" data-z="-">&minus;</button>
     <button class="tool" data-z="+">+</button>
@@ -321,7 +321,7 @@ erDiagram
     }
 
     TARIFA {
-        text modelo PK "gpt-oss-120b llama-3.3-70b-instruct..."
+        text modelo PK "ID Bedrock de Qwen o Llama"
         text proveedor "openai meta mistral deepseek qwen google"
         numeric usd_por_millon_entrada
         numeric usd_por_millon_salida

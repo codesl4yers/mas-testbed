@@ -10,6 +10,11 @@ La [arquitectura vigente](ARQUITECTURA_VIGENTE.md) es la referencia transversal.
 - **Contabilidad:** 2 llamadas normales; 0 en rechazo determinista previo; 1 si bloquea la skill o no hay evidencia; cada reintento añade su consumo real.
 - **Dos IDs:** `orquestador` y `agente_rag` en ficha, trazas, configuración y diagramas. Skills, tools y validadores no son agentes adicionales.
 - Viz deja de ser un agente reservado en el flujo activo. La compactación generativa independiente se pospone; contexto reciente determinista por ahora.
+- **Trazas:** `TraceContext` es el estado runtime compartido entre ambos agentes; PostgreSQL es la persistencia durable de trazas y datos operacionales.
+- **Artefactos:** pesos versionados en la imagen; índices y datos RAG en volumen/storage externo.
+- **Modelo:** ambos agentes usan el mismo modelo, con esfuerzo bajo en el Orquestador y medio/alto en RAG.
+- **Bake-off:** los candidatos principales son Qwen y Llama; cada prueba usa el mismo candidato en ambos agentes.
+- **Configuración:** variables de entorno; presupuesto por consulta, telemetría por agente y límites Top-K explícitos.
 
 Aplicado en los seis documentos técnicos, documentación de datos, MER y su visor HTML, diagrama Harness y su export HTML. Es una actualización de diseño; la implementación sigue pendiente.
 
@@ -18,18 +23,18 @@ Aplicado en los seis documentos técnicos, documentación de datos, MER y su vis
 | Prioridad | Decisión o trabajo | Recomendación / evidencia |
 |---|---|---|
 | **P0** | Implementar el flujo acordado y las dos skills | Validar el JSON del orquestador, impedir tools tras BLOCK, registrar `buscar_corpus` bajo RAG y preservar el input original. Probar normal, bloqueo, vacío y reintento. |
-| **P0** | Unificar trazas y disponibilidad | Técnico propone `TraceContext` + persistencia asíncrona; Datos aún lee/escribe PostgreSQL para responder. La tabla `trazas` de técnico/05 también difiere del MER. Recomiendo construir el contrato en memoria y persistir la misma traza; acordar continuidad del presupuesto e historial si cae la BD. |
-| **P0** | Corregir y ejecutar el DDL | En el MER §4.2, `span` referencia `tarifa` antes de crearla. En §6 faltan permisos de secuencias y escritura de solicitudes de visualización. La revisión es estática; falta ejecutar la migración con el rol runtime. |
-| **P0** | Cerrar despliegue de artefactos | Técnico/04 recomienda pesos en imagen; Datos §3.1 los ubica en volumen. Elegir una estrategia, verificar hashes y ensayar reinicio sin descargas. |
-| **P1** | Elegir modelos y hacer operable el presupuesto | `MODELO_ORQUESTADOR` y `MODELO_RAG` por validar; 20B/120B eran candidatos del dibujo, no una decisión del equipo. Cargar tarifas, corregir suma vacía de `gasto` y contar pruebas/reintentos concurrentes. |
+| **P0** | Implementar trazas y persistencia | Construir la respuesta desde `TraceContext` y persistir después en PostgreSQL. Definir cola/reintento cuando falle la escritura durable y comportamiento del presupuesto si PostgreSQL no está disponible. |
+| **P0** | Materializar las migraciones | El orden y la separación ya están definidos: extensiones/esquemas → dominios → conocimiento → operación → analítica → vistas; roles/permisos van aparte. Falta extraer el DDL del MER a archivos SQL ejecutables y probarlos desde cero. No se crea la DB todavía. |
+| **P0** | Implementar despliegue de artefactos | Hornear pesos versionados en imagen; montar índice/datos RAG desde storage externo; verificar hashes y ensayar reinicio sin descargas. |
+| **P1** | Ejecutar bake-off y cerrar presupuesto | Comparar Qwen frente a Llama usando el mismo candidato en ambos agentes; elegir `medium` o `high` para RAG con calidad, p50/p95, tokens y costo. Confirmar IDs exactos de Bedrock, cargar tarifas y fijar el límite monetario por consulta. |
 | **P1** | Unificar acceso a metadata y mediciones | Offsets en Técnico frente a SQL en Datos. Elegir la fuente runtime y verificar alineación, no solo cantidad de filas. Medir las 2 llamadas y la configuración sin reranker; F1@3=0,253/NDCG@10=0,200 corresponde a la entrega anterior con reranker. |
 | **P1** | Completar el contrato y la observabilidad | Los estados de decisión ya se alinearon entre Técnico y Harness. Quedan esquema de entrada, timeouts/límites exactos, autenticación de trazas/admin y la discrepancia `/health` frente a `/salud`. Datos descarta OpenTelemetry mientras Harness aún lo propone. |
 | **P1** | Resolver el alcance de Reto 2 | Handbook §1.2 pide en el producto final tres roles, incluido un agente generador de visualizaciones. Los dos agentes aprobados no satisfacen por sí solos ese requisito. Acordar la extensión o aclaración con ADL; no contar las skills como agentes ni declarar Viz como implementado. |
 | **P1** | Preparar datos y contrato de visualización | Definir propuesta por fenómeno, selección dinámica, georreferenciación y evidencia `doc_id/chunk_id` (§1.4 y §3.3). Fechas/geografía requieren enriquecimiento; grafo pospuesto y trazas muestreadas no equivalen a cobertura completa. |
-| **P2** | Corregir documentación y continuidad del chat | Datos sigue declarando 18/19 campos; la muestra local tiene 17/18. Definir conversaciones largas, retención y persistencia stateless. Consolidar documentación repetida y automatizar exports de diagramas. |
+| **P2** | Continuidad del chat y documentación derivada | Definir conversaciones largas y retención. Consolidar documentación repetida y automatizar exports de diagramas. |
 
 ## Próxima reunión
 
-Cerrar primero trazas, artefactos y modelos; asignar responsable al flujo integrado y a la migración. Después acordar cómo llegar al requisito final de Reto 2. La arquitectura de dos agentes ya está decidida.
+Implementar primero `TraceContext` y el flujo integrado; luego empaquetado/storage y migraciones. Medir `medium` frente a `high` para el RAG. Después acordar cómo llegar al requisito final de Reto 2.
 
 Validación de esta actualización: revisión cruzada de nombres, llamadas, skills, tools, configuración y diagramas; comprobación estructural de exports. No se han ejecutado modelos, migraciones ni pruebas del servicio.

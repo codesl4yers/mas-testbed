@@ -124,31 +124,19 @@ no solo contra el nombre del campo.
 
 ### 3.3 Postgres
 
-Una tabla, escrita **fuera del camino crítico**:
+`TraceContext` es el estado runtime de la ejecución y el contrato entre
+Orquestador y RAG. La respuesta ADL se construye desde ese objeto. Después se
+convierte en `operacion.traza` y `operacion.span`, cuya definición única está en
+el MER; este documento no mantiene un segundo DDL simplificado.
 
-```sql
-CREATE TABLE trazas (
-  id            uuid PRIMARY KEY,
-  creado_en     timestamptz NOT NULL DEFAULT now(),
-  consulta      text        NOT NULL,
-  respuesta     text        NOT NULL,
-  agentes       text[]      NOT NULL,
-  interacciones int         NOT NULL,
-  tokens_in     int         NOT NULL,
-  tokens_out    int         NOT NULL,
-  latencia_ms   int         NOT NULL,
-  estado        text        NOT NULL,
-  chunk_ids     text[]      NOT NULL,   -- trazabilidad (doc 02 §3)
-  config        jsonb       NOT NULL    -- la config efectiva de esa respuesta
-);
-```
+PostgreSQL conserva de forma durable trazas, sesiones, turnos, costos y demás
+datos operacionales. Si falla la persistencia, la respuesta en curso sale desde
+`TraceContext` y el fallo queda señalado para reintento. El mecanismo concreto de
+cola/reconciliación sigue pendiente.
 
-`config` guarda la configuración vigente en el momento de responder. Con
-`/admin/config` cambiando cosas en caliente, sin ese campo una traza de las 9:15
-no se puede interpretar a las 11:00.
-
-**Si Postgres está caído, la respuesta sale igual.** Se despacha y no se espera.
-Una traza perdida cuesta diagnóstico; una respuesta perdida cuesta la pregunta.
+El DDL se extraerá a migraciones ejecutables ordenadas por dependencias, con
+roles/permisos separados. Ver
+[`../datos/migraciones/README.md`](../datos/migraciones/README.md).
 
 ## 4. Harness
 

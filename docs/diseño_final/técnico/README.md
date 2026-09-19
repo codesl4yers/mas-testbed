@@ -92,8 +92,10 @@ Cinco fronteras, y cada una tiene su documento:
 | Ficha derivada de `settings`, campos declarados congelados al publicar | **cerrada** | 02 §5 |
 | **Reranker apagado**; denso + tope 2 frag/doc + `k_contexto` 10 | **cerrada** — 1 s/par en CPU lo hace inviable | 03 §4.8 |
 | **El grafo** | **pospuesta** por decisión del equipo | 03 §6 |
-| Modelos de orquestador y RAG | **abierta** — candidatos del diagrama por validar | 03 §5 |
-| Índice y pesos: volumen o imagen | **abierta** — decide el tiempo de build | 04 §2 |
+| Mismo modelo para Orquestador y RAG | **cerrada** — esfuerzo `low` vs. `medium/high` | 02 §5, 04 §6 |
+| Candidatos principales | **cerrada** — bake-off Qwen vs. Llama; ID exacto por confirmar | 04 §6 |
+| Pesos versionados en imagen; índices/datos RAG en storage externo | **cerrada** | 04 §2 |
+| `TraceContext` runtime; PostgreSQL durable | **cerrada** | 01 §3, 02 §5 |
 
 ## Lo que este diseño da por sentado
 

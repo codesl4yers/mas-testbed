@@ -194,11 +194,16 @@ class TraceContext:
 `a_metadata()` es el **único** constructor del bloque `metadata`. No hay otro
 camino.
 
+`TraceContext` vive en la memoria runtime del servidor durante una ejecución y es
+el contrato entre Orquestador y RAG. Al cerrar la petición se transforma en los
+registros `operacion.traza` y `operacion.span` de PostgreSQL. La base durable no
+se vuelve a leer para construir la respuesta de esa misma petición.
+
 ### 5.1 La ficha se deriva de `settings`, y se congela al publicarla
 
 La ficha se genera desde la configuración viva, no desde un JSON escrito a mano.
-El motivo es una inconsistencia concreta: declarar `gpt-oss-120b` y correr
-`llama-3.3-70b` hace que ADL calcule mal el costo en el Bloque B y queda como
+El motivo es una inconsistencia concreta: declarar Qwen y correr Llama —o al
+revés— hace que ADL calcule mal el costo en el Bloque B y queda como
 contradicción ante los expertos del Bloque D.
 
 Pero el handbook añade una restricción en dirección contraria. El modelo
@@ -210,7 +215,8 @@ costo por pregunta. Entonces:
 | `k_contexto` | **sí** | No aparece en la ficha. Es la palanca de calidad |
 | `max_fragmentos_por_documento`, `k_pool` | **sí** | No aparecen en la ficha |
 | `usar_reranker` | **sí** | No aparece en la ficha. Apagado (doc 03 §4.8) |
-| `modelo_orquestador`, `modelo_rag` | **no, una vez publicada** | Haría mentir a la ficha que ADL ya capturó |
+| `modelo_agentes` | **no, una vez publicada** | Un único modelo para ambos agentes; cambiarlo haría mentir a la ficha |
+| `esfuerzo_orquestador`, `esfuerzo_rag` | **no, una vez publicada** | `low` para Orquestador; `medium` o `high` para RAG |
 
 La regla operativa: `GET /agent-card` se deriva de `settings` en vivo, y
 `POST /admin/config` **rechaza** los campos declarados en la ficha una vez que la

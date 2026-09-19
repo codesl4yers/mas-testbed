@@ -34,7 +34,7 @@ migración pendiente entre un reto y el otro.
 9. [Ciclo de vida del dato](#9-ciclo-de-vida-del-dato)
 10. [Seguridad](#10-seguridad)
 11. [Checklist de cumplimiento](#11-checklist-de-cumplimiento)
-12. [Secuencia de implantación](#12-secuencia-de-implantación)
+12. [Secuencia futura de implantación](#12-secuencia-futura-de-implantación)
 13. [Riesgos y decisiones abiertas](#13-riesgos-y-decisiones-abiertas)
 14. [Revisión externa evaluada](#14-revisión-externa-evaluada)
 
@@ -45,15 +45,15 @@ migración pendiente entre un reto y el otro.
 - **Dos agentes vigentes**: `orquestador` con skills seguridad + routing y
   `agente_rag` con tools de recuperación y generación. Ver
   [decisión transversal](../ARQUITECTURA_VIGENTE.md).
-- **Tres almacenes**: PostgreSQL (todo lo consultable), un volumen `/datos`
-  (`index.faiss` y los pesos del encoder) y un bucket MinIO (artefactos y documentos
+- **Tres almacenes**: PostgreSQL (trazas y datos operacionales durables), un volumen
+  `/datos` (`index.faiss`, metadata y datos RAG) y un bucket MinIO (artefactos y documentos
   fuente). Ni pgvector, ni Redis, ni Langfuse.
 - **Tres esquemas**, separados por permisos y no por orden: `conocimiento` (sólo
   lectura), `operacion` (lo que pasa en vivo) y `analitica` (los agregados del tablero).
 - **`fila_faiss` es la columna crítica**: FAISS devuelve números de fila, y es lo que los
   convierte en texto trazable.
-- **El bloque `metadata` del §2.4 se serializa desde `traza` + `span`**, no se recalcula:
-  la misma tabla controla el gasto contra los $100 USD.
+- **El bloque `metadata` del §2.4 se serializa desde `TraceContext`** en memoria
+  runtime. PostgreSQL recibe después la copia durable de `traza` + `span`.
 - **Historial con ventana determinista**: hasta cuatro turnos sujetos a límite
   de tokens. La compactación generativa queda pendiente, sin agente adicional.
 - **El cargador hace tres viajes** y aborta si el número de filas no cuadra con
@@ -68,9 +68,9 @@ La Etapa 1 dejó una base de conocimiento en archivos, no en un servicio:
 | Artefacto | Tamaño | Qué es |
 |---|---|---|
 | `base_vectorial/encoder_<modelo>/index.faiss` | 394 MiB | `IndexFlatIP`, 134.317 × 768, vectores normalizados |
-| `base_vectorial/encoder_<modelo>/metadata.jsonl` | 191 MiB | Una línea por vector, 18 campos. **La línea `i` es la fila `i` del índice** |
+| `base_vectorial/encoder_<modelo>/metadata.jsonl` | 191 MiB | Una línea por vector, 17 campos. **La línea `i` es la fila `i` del índice** |
 | `base_vectorial/encoder_<modelo>/reporte_indice.json` | — | `n_vectores`, `dimension`, `modelo`, `n_truncados`… |
-| `chunks/chunks.jsonl` | — | Los 19 campos del `Fragmento`, incluido `texto_enriquecido` |
+| `chunks/chunks.jsonl` | — | Los 18 campos del `Fragmento`, incluido `texto_enriquecido` |
 | `extraidos/{doc_id}.json` | — | Un `Documento` por archivo, con su `meta` completo |
 | `base_vectorial/grafo/grafo.graphml` | 43 MB | `MultiDiGraph`, 24.893 nodos / 100.171 aristas — **pospuesto por el equipo**, ver §4.1 |
 
@@ -136,7 +136,7 @@ flowchart TB
             ana["analitica<br/>vistas materializadas<br/>solicitud_visualizacion"]
         end
 
-        vol[("Volumen /datos<br/>index.faiss · 394 MiB<br/>pesos del encoder · 1,2 GB")]
+        vol[("Volumen /datos<br/>index.faiss · metadata · reporte<br/>datos RAG externos")]
         bkt[("Bucket adl-artefactos<br/>base_vectorial · chunks<br/>extraidos · grafo<br/>documentos fuente")]
     end
 
@@ -167,8 +167,8 @@ ocurren una sola vez: al arrancar el contenedor, o en la carga offline.
 
 | Almacén | Qué guarda | Razón |
 |---|---|---|
-| **PostgreSQL** | metadata de fragmentos, grafo, trazas, historial, caché, agregados | Es lo único consultable con SQL. Sirve igual al agente del Reto 1 y al tablero del Reto 2 sin duplicar el dato |
-| **Volumen `/datos`** | `index.faiss`, pesos del encoder | Dos binarios que se leen enteros a memoria al arrancar. En una BD no aportarían nada y costarían latencia |
+| **PostgreSQL** | trazas y datos operacionales durables; metadata consultable y agregados cuando se implemente la carga | Conserva el registro después de terminar `TraceContext` y sostiene operación/analítica |
+| **Volumen `/datos`** | `index.faiss`, `metadata.jsonl`, `reporte_indice.json` y demás datos RAG | Artefactos externos a la imagen, montados y verificados al arrancar |
 | **Bucket `adl-artefactos`** | `base_vectorial/`, `chunks/`, `extraidos/`, `grafo/`, documentos fuente | Sistema de registro. El volumen es caché caliente; si se pierde, se vuelve a sembrar desde aquí |
 
 ### 3.1 Tres decisiones que el diagrama hace visibles
@@ -178,10 +178,9 @@ del reto (31 GB); 394 MiB en cada `docker build` durante un reto presencial, no.
 del volumen al arrancar y sólo entonces `/salud` responde `200` — el healthcheck que
 recomienda el §A.4.
 
-**Los pesos del encoder tampoco.** `granite-embedding-311m` pesa ~1,2 GB y hay que
-ejecutarlo dentro del contenedor para vectorizar la consulta del usuario. Con
-`HF_HOME=/datos/modelos` la imagen se queda en cientos de MB y un redeploy no vuelve a
-descargar nada.
+**Los pesos sí entran en la imagen.** El modelo de agentes y Granite quedan
+versionados durante el build. El runtime funciona offline y un redeploy usa exactamente
+las mismas revisiones; los datos RAG permanecen en storage externo.
 
 **El tablero no habla con FAISS.** El Reto 2 consulta `analitica` y `conocimiento` por
 SQL; la búsqueda vectorial es asunto del agente. Eso es lo que permite exponer agregados
@@ -441,16 +440,17 @@ sequenceDiagram
 **Flujo de agentes vigente:** 2 llamadas normales, 1 tras bloqueo por skill o
 sin evidencia y 0 tras rechazo determinista previo. El gateway es infraestructura,
 no un agente. El diagrama conserva la propuesta SQL de Datos; su dependencia
-síncrona frente a `TraceContext` sigue pendiente de decisión transversal.
+síncrona se reemplaza en la implementación por `TraceContext` como fuente de la
+respuesta y PostgreSQL como escritura durable posterior.
 
 **Las cuatro propiedades que propone esta variante de persistencia:**
 
 1. **La traza se abre antes de trabajar, no después.** Si el modelo revienta o se acaba
    el tiempo, la fila ya existe con `estado` distinto de `ok`. Una pregunta que falla sin
    dejar rastro no se puede diagnosticar el sábado a las 10:00.
-2. **El bloque `metadata` se lee de la base, no se recalcula.** Por eso
-   `metadata.tokens.total` no puede quedarse corto: es la suma de todos los spans, y un
-   sub-agente que no abre span es un sub-agente que no se ejecutó.
+2. **El bloque `metadata` se serializa desde `TraceContext`.** Cada llamada y tool
+   actualiza el estado runtime; la misma estructura se convierte después en spans
+   durables, sin releer PostgreSQL para responder.
 3. **Los números de fila se convierten en evidencia en un solo salto.** De ahí salen a la
    vez el `retrieval_context` que consumen las métricas de calidad y los `chunk_id` que
    el tablero del Reto 2 reutiliza para su panel de citas.
@@ -489,12 +489,13 @@ cambiara, pero no se presenta en la ventana del 19 de septiembre.
 
 ## 8. Trazas, costo y presupuesto
 
-**El contrato del §2.4 se serializa desde `traza` + `span`; no se recalcula en ningún
-sitio.** La tabla completa de correspondencias clave→consulta está en
+**El contrato del §2.4 se serializa desde `TraceContext`; no se recalcula ni se
+relee desde PostgreSQL durante la respuesta.** La copia durable y la tabla completa
+de correspondencias clave→consulta están en
 [`modelo-entidad-relacion.md`](modelo-entidad-relacion.md) §4.3.
 
-Una sola fuente de verdad, de modo que el JSON de respuesta no puede contradecir a la
-traza. El requisito obligatorio del §2.4 —que `tokens.total` refleje el consumo de todos
+Una sola estructura runtime, de modo que el JSON de respuesta y la persistencia se
+derivan del mismo estado. El requisito obligatorio del §2.4 —que `tokens.total` refleje el consumo de todos
 los modelos y no sólo del orquestador— se cumple por construcción, y la restricción
 `modelo_sii_clase_modelo` lo hace estructural: un span de modelo **tiene** que declarar
 cuál usó, así que no hay forma de registrar una llamada que no cuente.
@@ -732,13 +733,13 @@ listan para que nadie dé por cubierto lo que no lo está:
 
 ---
 
-## 12. Secuencia de implantación
+## 12. Secuencia futura de implantación
 
-Cada paso deja el sistema en pie; si el reloj se acaba, se para donde vaya.
+Esta secuencia queda documentada para una etapa posterior; en esta fase no se crea ni se migra ninguna base de datos. Cada paso deberá dejar el sistema en pie.
 
-1. **Postgres en Coolify** + `migraciones/001_esquema.sql` con los tres esquemas
-   completos. Las tablas del Reto 2 se crean aquí, vacías.
-2. **Sembrar el volumen** `/datos` con `index.faiss` y los pesos del encoder; subir
+1. **Preparar migraciones SQL**, sin crear todavía la DB: ordenadas por dependencias
+   y con permisos separados de la estructura.
+2. **Sembrar el volumen** `/datos` con `index.faiss`, metadata y reporte; subir
    `base_vectorial/`, `chunks/`, `extraidos/` y `grafo/` al bucket.
 3. **Corrida de humo del cargador**: viaje 1 sobre las **primeras 100 líneas** de
    `metadata.jsonl` contra el esquema recién creado, y luego `TRUNCATE`.
@@ -768,7 +769,7 @@ descubrirlo en la corrida de humo cuesta dos minutos.
 | # | Asunto | Impacto si no se resuelve |
 |---|---|---|
 | 1 | **Los precios reales de Bedrock no están en el documento.** `operacion.tarifa` está diseñada pero vacía: hacen falta las tarifas de los ocho modelos de la lista del §1.3 | Sin ellas, `costo_usd` es 0 y el control de los $100 USD no funciona. **Es el riesgo más alto de esta capa** |
-| 2 | **El sembrado físico de los 585 MB al volumen sigue sin definir.** Se sabe *qué* va (`base_vectorial`, `chunks`) pero no *cómo* llega. La decisión «índice y pesos: volumen o imagen» sigue **abierta** en [`../técnico/04-insumos-y-despliegue.md`](../técnico/04-insumos-y-despliegue.md) §2 | Bloquea el paso 2 de la implantación |
+| 2 | **El mecanismo para sembrar los índices/datos RAG en storage externo sigue sin definir.** Los pesos ya quedaron dentro de la imagen | Bloquea el ensayo de reinicio y recuperación del volumen |
 | 3 | **`extraidos/` tiene que estar disponible** para el viaje 2 | Sin él: no hay línea de tiempo ni mapa, y el Reto 2 pierde dos de sus cuatro capacidades mínimas del §B.6.2 |
 | 4 | **Las trazas del grafo son muestra de ≤20** salvo que se regenere | El tablero tiene que rotular «muestra de N»; no invalida la trazabilidad, la acota |
 | 5 | **La geocodificación no existe** | Sin mapa. Es lo primero que se sacrifica si falta tiempo |
