@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react'
-import { SUGERENCIAS } from '../../datos/agente'
 import type { Adjunto, Conversacion, EstadoAgente as Estado } from '../../tipos'
 import { Icono } from '../ui/Icono'
 import { Burbuja } from './Burbuja'
@@ -47,15 +46,6 @@ export function PanelChat({ conversacion, estado, alEnviar, alCancelar, alVerEnT
               el tablero de Reto 2. Toda afirmación queda citada con su{' '}
               <code>doc_id</code> y <code>chunk_id</code>.
             </p>
-            <ul className="bienvenida__sugerencias">
-              {SUGERENCIAS.map((sugerencia) => (
-                <li key={sugerencia}>
-                  <button type="button" className="bienvenida__sugerencia" onClick={() => alEnviar(sugerencia)}>
-                    {sugerencia}
-                  </button>
-                </li>
-              ))}
-            </ul>
           </div>
         ) : (
           <div className="chat__mensajes" role="log" aria-live="polite" aria-relevant="additions text">

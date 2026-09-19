@@ -4,6 +4,7 @@ import type { EstadoConexion } from '../servicios/agente'
 import type { Preferencias } from '../tipos'
 import { PanelAccesibilidad } from './PanelAccesibilidad'
 import { Icono } from './ui/Icono'
+import { Segmentado } from './ui/Segmentado'
 import orionIcono from '../assets/orion-icono.png'
 
 /** Rótulo, color y explicación del estado de la API del agente. */
@@ -29,9 +30,9 @@ function describirConexion(estado: EstadoConexion): { rotulo: string; color: str
 interface Props {
   historialVisible: boolean
   alternarHistorial: () => void
-  tableroVisible: boolean
-  alternarTablero: () => void
-  compacto: boolean
+  vista: 'chat' | 'tablero'
+  alCambiarVista: (vista: 'chat' | 'tablero') => void
+  numeroVistas: number
   preferencias: Preferencias
   actualizar: <C extends keyof Preferencias>(clave: C, valor: Preferencias[C]) => void
   restablecer: () => void
@@ -40,9 +41,9 @@ interface Props {
 export function BarraSuperior({
   historialVisible,
   alternarHistorial,
-  tableroVisible,
-  alternarTablero,
-  compacto,
+  vista,
+  alCambiarVista,
+  numeroVistas,
   preferencias,
   actualizar,
   restablecer,
@@ -71,24 +72,28 @@ export function BarraSuperior({
         </div>
       </div>
 
+      <div className="barra__vistas">
+        <Segmentado
+          etiqueta="Interfaz"
+          valor={vista}
+          alCambiar={alCambiarVista}
+          opciones={[
+            { valor: 'chat', etiqueta: 'Conversación' },
+            {
+              valor: 'tablero',
+              etiqueta: numeroVistas > 0 ? `Tablero · ${numeroVistas}` : 'Tablero',
+              descripcion:
+                numeroVistas > 0 ? `Tablero, ${numeroVistas} vistas montadas` : 'Tablero, sin vistas',
+            },
+          ]}
+        />
+      </div>
+
       <div className="barra__acciones">
         <span className="chip barra__estado" title={conexion.titulo} role="status">
           <span className="chip__punto" style={{ color: conexion.color }} />
           {conexion.rotulo}
         </span>
-
-        {!compacto && (
-          <button
-            type="button"
-            className="btn btn--fantasma btn--icono"
-            onClick={alternarTablero}
-            aria-expanded={tableroVisible}
-            aria-controls="tablero"
-            aria-label={tableroVisible ? 'Ocultar tablero' : 'Mostrar tablero'}
-          >
-            <Icono nombre="panelDerecho" />
-          </button>
-        )}
 
         <div className="barra__a11y">
           <button

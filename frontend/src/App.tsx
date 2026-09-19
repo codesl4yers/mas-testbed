@@ -3,12 +3,14 @@ import { BarraSuperior } from './componentes/BarraSuperior'
 import { PanelChat } from './componentes/chat/PanelChat'
 import { Historial } from './componentes/historial/Historial'
 import { Tablero } from './componentes/tablero/Tablero'
-import { Icono } from './componentes/ui/Icono'
 import { useConversaciones } from './hooks/useConversaciones'
 import { useMediaQuery } from './hooks/useMediaQuery'
 import { usePreferencias } from './hooks/usePreferencias'
 
-type Pestana = 'chat' | 'tablero'
+/** Dos interfaces, nunca las dos a la vez: conversar y mirar los datos son
+ *  dos momentos distintos, y partir la pantalla entre ambos le quitaba aire a
+ *  los dos. El historial acompaña a las dos, plegable igual en cada una. */
+type Vista = 'chat' | 'tablero'
 
 export default function App() {
   const { preferencias, actualizar, restablecer } = usePreferencias()
@@ -26,67 +28,66 @@ export default function App() {
     anadirAlTablero,
   } = useConversaciones()
 
-  // Tres respuestas al ancho: escritorio (tres columnas), tableta (historial
-  // como cajón) y móvil (pestañas entre conversación y tablero).
   const esEscritorio = useMediaQuery('(min-width: 1180px)')
-  const esCompacto = useMediaQuery('(max-width: 860px)')
 
   const [historialVisible, setHistorialVisible] = useState(true)
-  const [tableroVisible, setTableroVisible] = useState(true)
-  const [pestana, setPestana] = useState<Pestana>('chat')
-  const [destacadoId, setDestacadoId] = useState<string | null>(null)
+  const [vista, setVista] = useState<Vista>('chat')
+  const [maestroId, setMaestroId] = useState<string | null>(null)
 
   // El historial arranca plegado fuera del escritorio para no tapar el chat.
   useEffect(() => {
     setHistorialVisible(esEscritorio)
   }, [esEscritorio])
 
+  // La maestra solo se recalcula cuando la que había deja de estar montada
+  // —se quitó, o se cambió de conversación—: en ese caso manda la última.
+  const tablero = activa.tablero
+  useEffect(() => {
+    setMaestroId((actual) =>
+      actual && tablero.includes(actual) ? actual : (tablero[tablero.length - 1] ?? null),
+    )
+  }, [tablero])
+
+  /** Desde el chat: monta la vista, la pone al frente y cambia de interfaz. */
   const verEnTablero = useCallback(
     (conjuntoId: string) => {
       anadirAlTablero(conjuntoId)
-      setDestacadoId(conjuntoId)
-      if (esCompacto) setPestana('tablero')
-      else setTableroVisible(true)
-      window.requestAnimationFrame(() => {
-        document
-          .getElementById(`vista-${conjuntoId}`)
-          ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-      })
+      setMaestroId(conjuntoId)
+      setVista('tablero')
     },
-    [anadirAlTablero, esCompacto],
+    [anadirAlTablero],
   )
 
-  // El destacado es un realce momentáneo, no un estado permanente.
-  useEffect(() => {
-    if (!destacadoId) return
-    const id = window.setTimeout(() => setDestacadoId(null), 2200)
-    return () => window.clearTimeout(id)
-  }, [destacadoId])
+  /** Desde el catálogo del tablero: lo que se acaba de añadir pasa al frente. */
+  const anadirYMostrar = useCallback(
+    (conjuntoId: string) => {
+      anadirAlTablero(conjuntoId)
+      setMaestroId(conjuntoId)
+    },
+    [anadirAlTablero],
+  )
 
   const historialComoCajon = historialVisible && !esEscritorio
-  const numeroVistas = activa.tablero.length
 
   return (
     <div className="app">
       <a className="salto-contenido" href="#contenido">
-        Saltar a la conversación
+        Saltar al contenido
       </a>
 
       <BarraSuperior
         historialVisible={historialVisible}
         alternarHistorial={() => setHistorialVisible((v) => !v)}
-        tableroVisible={tableroVisible}
-        alternarTablero={() => setTableroVisible((v) => !v)}
-        compacto={esCompacto}
+        vista={vista}
+        alCambiarVista={setVista}
+        numeroVistas={activa.tablero.length}
         preferencias={preferencias}
         actualizar={actualizar}
         restablecer={restablecer}
       />
 
       <div
-        className={`app__cuerpo ${historialVisible && esEscritorio ? 'app__cuerpo--conHistorial' : ''} ${
-          tableroVisible && !esCompacto ? 'app__cuerpo--conTablero' : ''
-        }`}
+        className={`app__cuerpo ${historialVisible && esEscritorio ? 'app__cuerpo--conHistorial' : ''}`}
       >
         {historialVisible && (
           <>
@@ -114,54 +115,23 @@ export default function App() {
         )}
 
         <main className="app__principal">
-          {esCompacto && (
-            <div className="pestanas" role="tablist" aria-label="Vistas disponibles">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={pestana === 'chat'}
-                className={`pestanas__opcion ${pestana === 'chat' ? 'pestanas__opcion--activa' : ''}`}
-                onClick={() => setPestana('chat')}
-              >
-                <Icono nombre="agente" tam={15} />
-                Conversación
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={pestana === 'tablero'}
-                className={`pestanas__opcion ${pestana === 'tablero' ? 'pestanas__opcion--activa' : ''}`}
-                onClick={() => setPestana('tablero')}
-              >
-                <Icono nombre="grafica" tam={15} />
-                Tablero
-                {numeroVistas > 0 && <span className="pestanas__insignia">{numeroVistas}</span>}
-              </button>
-            </div>
+          {vista === 'chat' ? (
+            <PanelChat
+              conversacion={activa}
+              estado={estado}
+              alEnviar={enviar}
+              alCancelar={cancelar}
+              alVerEnTablero={verEnTablero}
+            />
+          ) : (
+            <Tablero
+              ids={activa.tablero}
+              maestroId={maestroId}
+              alSeleccionarMaestro={setMaestroId}
+              alQuitar={quitarDelTablero}
+              alAnadir={anadirYMostrar}
+            />
           )}
-
-          <div className="app__paneles">
-            {(!esCompacto || pestana === 'chat') && (
-              <PanelChat
-                conversacion={activa}
-                estado={estado}
-                alEnviar={enviar}
-                alCancelar={cancelar}
-                alVerEnTablero={verEnTablero}
-              />
-            )}
-
-            {(esCompacto ? pestana === 'tablero' : tableroVisible) && (
-              <Tablero
-                ids={activa.tablero}
-                destacadoId={destacadoId}
-                alQuitar={quitarDelTablero}
-                alAnadir={anadirAlTablero}
-                alCerrar={() => setTableroVisible(false)}
-                comoPanel={!esCompacto}
-              />
-            )}
-          </div>
         </main>
       </div>
     </div>

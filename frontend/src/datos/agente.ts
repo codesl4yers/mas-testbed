@@ -159,10 +159,3 @@ export function guionar(pregunta: string): Guion {
   const regla = REGLAS.find((r) => r.claves.test(pregunta))
   return regla ? regla.guion : GENERICO
 }
-
-export const SUGERENCIAS: string[] = [
-  '¿Qué dice el corpus sobre el control humano significativo?',
-  'Compara la evolución de los tres fenómenos entre 2019 y 2025',
-  '¿Por qué crecen las maniobras de evasión en órbita baja?',
-  '¿Cómo se agregan los datos territoriales por municipio?',
-]
