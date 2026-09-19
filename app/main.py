@@ -4,12 +4,15 @@ import asyncio
 from contextlib import asynccontextmanager
 import logging
 import secrets
+from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
-from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi import FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.adjuntos import extraccion
 from app.agent_card import construir_ficha
 from app.contracts import ChatRequest, ChatResponse
 from app.conversation.store import NullSessionStore, PostgresSessionStore, SessionStore
@@ -115,6 +118,8 @@ async def health(request: Request) -> JSONResponse:
                 "presupuesto_usd_por_turno": "0.500000",
                 "reformulacion": settings.reformulacion_activa,
                 "filtro_ruido": settings.filtrar_ruido,
+                "ocr": _estado_ocr(),
+                "max_adjunto_mb": settings.max_adjunto_bytes // (1024 * 1024),
             },
             "historial": getattr(request.app.state, "historial", HISTORIAL_APAGADO),
         }
@@ -136,6 +141,64 @@ async def chat(payload: ChatRequest, request: Request) -> ChatResponse:
     # contrato completo: no se responde 402 ni 502 con un cuerpo que el
     # evaluador no pueda puntuar.
     return await service.chat(payload)
+
+
+@app.post("/adjuntos", status_code=201)
+async def subir_adjunto(request: Request, archivo: UploadFile = File(...)) -> dict[str, Any]:
+    """Recibe un archivo, extrae su texto y devuelve el id con el que citarlo.
+
+    La extraccion ocurre aqui y no en `/chat` por dos razones: un PDF escaneado
+    puede tardar segundos en pasar por OCR y no debe retrasar el turno, y el
+    binario nunca entra en el cuerpo que puntua el evaluador (§2.4).
+
+    Se responde 201 aunque el archivo no tuviera texto legible: eso no es un
+    fallo de la peticion, es un resultado, y viaja en `via` y en `errores` para
+    que el usuario lo vea antes de preguntar.
+    """
+    service = _service(request)
+    settings = service.settings
+
+    nombre = Path(archivo.filename or "").name or "adjunto"
+    if extraccion.formato_de(nombre) is None:
+        admitidas = ", ".join(extraccion.EXTENSIONES_ADMITIDAS)
+        raise HTTPException(
+            status_code=415, detail=f"formato no admitido: se aceptan {admitidas}"
+        )
+
+    datos = await _leer_acotado(archivo, settings.max_adjunto_bytes)
+
+    adjunto_id = str(uuid4())
+    # La extraccion es CPU pura (pdfplumber, Pillow, Tesseract): en el bucle de
+    # eventos bloquearia todas las peticiones en curso.
+    extraido = await asyncio.to_thread(
+        extraccion.extraer, datos, nombre, adjunto_id, settings.max_chars_adjunto
+    )
+    service.adjuntos.guardar(extraido)
+    return extraido.resumen()
+
+
+async def _leer_acotado(archivo: UploadFile, maximo: int) -> bytes:
+    """Lee el archivo cortando en cuanto pasa del tope.
+
+    Leerlo entero y medirlo despues deja que una subida de 2 GB ocupe memoria
+    antes de rechazarla.
+    """
+    trozos: list[bytes] = []
+    total = 0
+    while True:
+        trozo = await archivo.read(1024 * 1024)
+        if not trozo:
+            break
+        total += len(trozo)
+        if total > maximo:
+            raise HTTPException(
+                status_code=413,
+                detail=f"el archivo supera el maximo de {maximo // (1024 * 1024)} MB",
+            )
+        trozos.append(trozo)
+    if not trozos:
+        raise HTTPException(status_code=400, detail="el archivo esta vacio")
+    return b"".join(trozos)
 
 
 @app.get("/trace/{trace_id}")
@@ -163,6 +226,20 @@ async def traces(
     _authorize_trace_access(service, x_admin_token)
     items = service.list_traces(limit)
     return {"items": items, "count": len(items)}
+
+
+def _estado_ocr() -> dict[str, Any]:
+    """Si Tesseract esta disponible. Sin el, una captura se sube pero sale vacia."""
+    try:
+        from extractores import ocr
+    except Exception as error:  # noqa: BLE001 - /health nunca falla por esto
+        return {"disponible": False, "version": None, "error": type(error).__name__}
+    disponible = ocr.hay_ocr()
+    return {
+        "disponible": disponible,
+        "version": ocr.version() if disponible else None,
+        "error": None if disponible else "falta el binario de Tesseract",
+    }
 
 
 def _service(request: Request) -> AgentService:

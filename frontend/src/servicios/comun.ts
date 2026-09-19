@@ -18,6 +18,8 @@ export interface OpcionesConsulta {
   hashPrevio?: string | null
   /** Con `false` los estados se emiten sin pausas (pruebas, movimiento reducido). */
   animar?: boolean
+  /** Adjuntos ya subidos que acompañan a la pregunta (`POST /adjuntos`). */
+  adjuntos?: string[]
 }
 
 export function esperar(ms: number, senal: AbortSignal): Promise<void> {

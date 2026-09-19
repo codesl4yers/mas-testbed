@@ -403,11 +403,16 @@
   padding: var(--esp-5) var(--esp-4) var(--esp-4);
 }
 
+/* El hilo se ordena en dos carriles asimetricos sobre una sola columna de
+   lectura: la pregunta entra por la derecha como una ficha compacta, y la
+   respuesta ocupa el ancho completo a la izquierda colgada de un riel de
+   marca. La asimetria distingue los dos turnos sin recuadrar el texto largo,
+   que es el que carga las citas, las fuentes y la metadata. */
 .chat__mensajes {
   display: flex;
   flex-direction: column;
-  gap: var(--esp-5);
-  max-width: 48rem;
+  gap: var(--esp-4);
+  max-width: 50rem;
   margin: 0 auto;
 }
 
@@ -415,6 +420,12 @@
   display: flex;
   gap: var(--esp-3);
   animation: entrarAbajo var(--dur-media) var(--curva);
+}
+
+/* Un turno nuevo abre mas aire que el que separa la pregunta de su respuesta:
+   el par se lee como una unidad sin necesidad de separadores ni tarjetas. */
+.mensaje--agente + .mensaje--usuario {
+  margin-top: var(--esp-4);
 }
 
 .mensaje__avatar {
@@ -449,6 +460,7 @@
 .mensaje__cabecera {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--esp-3);
 }
 
@@ -470,15 +482,57 @@
   color: var(--tinta);
 }
 
-.mensaje--usuario .mensaje__texto {
-  padding: var(--esp-3) var(--esp-4);
-  background: var(--superficie);
-  border: 1px solid var(--borde);
-  border-radius: var(--radio-lg);
-}
-
 .mensaje__texto--error {
   color: var(--critico-tinta);
+}
+
+/* --- Carril de la pregunta (derecha) ------------------------------------- */
+
+.mensaje--usuario {
+  flex-direction: row-reverse;
+  align-self: flex-end;
+  max-width: min(34rem, 85%);
+}
+
+.mensaje--usuario .mensaje__cabecera {
+  justify-content: flex-end;
+}
+
+.mensaje--usuario .mensaje__texto {
+  padding: var(--esp-3) var(--esp-4);
+  background: var(--marca-tenue);
+  border: 1px solid var(--borde-marca);
+  /* La esquina viva queda del lado del avatar: senala el origen del turno sin
+     recurrir al pico de las burbujas de mensajeria. */
+  border-radius: var(--radio-lg) var(--radio-sm) var(--radio-lg) var(--radio-lg);
+}
+
+/* --- Carril de la respuesta (izquierda) ---------------------------------- */
+
+.mensaje--agente {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.875rem minmax(0, 1fr);
+  column-gap: var(--esp-3);
+}
+
+.mensaje--agente > .mensaje__avatar,
+.mensaje--agente > .mensaje__cuerpo {
+  grid-row: 1;
+}
+
+/* Riel de marca: cuelga del avatar y recorre la respuesta entera, de modo que
+   el texto, las fuentes, la metadata y los estados vivos (radar, traza) quedan
+   visiblemente atados al mismo turno del agente. */
+.mensaje--agente::before {
+  content: '';
+  position: absolute;
+  top: calc(1.875rem + var(--esp-2));
+  bottom: 0.125rem;
+  left: calc(0.9375rem - 1px);
+  width: 2px;
+  border-radius: 1px;
+  background: linear-gradient(to bottom, var(--borde-marca) 0 72%, transparent 100%);
 }
 
 /* Cita en linea resuelta: enlaza la afirmacion con su fragmento en el panel
@@ -495,6 +549,11 @@
   text-underline-offset: 2px;
   text-decoration-thickness: 1px;
   white-space: normal;
+  /* El rotulo de la cita es un nombre de archivo sin espacios: sin esto
+     desborda el carril en pantallas estrechas. Y al ser un <button>, hereda
+     el centrado del agente de usuario: se devuelve al flujo del parrafo. */
+  overflow-wrap: anywhere;
+  text-align: inherit;
 }
 
 .cita:hover {
@@ -1030,6 +1089,113 @@
   margin-top: var(--esp-2);
 }
 
+/* --- Adjuntos ------------------------------------------------------------ */
+
+.redactor--arrastrando .redactor__campo {
+  border-color: var(--foco);
+  border-style: dashed;
+  box-shadow: 0 0 0 3px var(--foco-halo);
+}
+
+.adjuntos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+  margin-bottom: var(--esp-2);
+}
+
+.adjuntos--enviados {
+  margin: 0 0 var(--esp-2);
+}
+
+.adjunto {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  max-width: 17rem;
+  padding: 0.3125rem var(--esp-2);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-md);
+  background: var(--superficie-2);
+}
+
+/* Un archivo del que no se pudo sacar texto no es un fallo de la peticion,
+   pero preguntar sobre el no lleva a ningun sitio: se avisa sin alarmar. */
+.adjunto--vacio {
+  border-color: var(--alerta);
+  background: var(--superficie);
+}
+
+.adjunto--error {
+  border-color: var(--critico);
+  background: var(--superficie);
+}
+
+.adjunto__sello {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 1.75rem;
+  height: 1.75rem;
+  overflow: hidden;
+  border-radius: var(--radio-sm);
+  background: var(--superficie-3);
+  color: var(--tinta-2);
+}
+
+.adjunto__miniatura {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.adjunto__cuerpo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.adjunto__nombre {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.adjunto__detalle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  color: var(--tinta-3);
+}
+
+.adjunto--error .adjunto__detalle {
+  color: var(--critico-tinta);
+}
+
+.adjunto--vacio .adjunto__detalle {
+  color: var(--alerta-tinta);
+}
+
+.adjunto__quitar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 0;
+  border-radius: var(--radio-pill);
+  background: none;
+  color: var(--tinta-3);
+}
+
+.adjunto__quitar:hover {
+  background: var(--superficie-3);
+  color: var(--tinta);
+}
+
 .redactor__ayuda {
   flex: 1 1 auto;
   min-width: 0;
@@ -1545,6 +1711,20 @@
     padding: var(--esp-4) var(--esp-3) var(--esp-3);
   }
 
+  /* Con menos ancho los carriles se estrechan antes que el texto: la ficha de
+     la pregunta cede sitio y el riel del agente se acerca al borde. */
+  .chat__mensajes {
+    gap: var(--esp-3);
+  }
+
+  .mensaje--agente + .mensaje--usuario {
+    margin-top: var(--esp-3);
+  }
+
+  .mensaje--usuario {
+    max-width: 92%;
+  }
+
   .redactor {
     padding: var(--esp-2) var(--esp-3) var(--esp-3);
   }
@@ -1586,6 +1766,33 @@
 }
 
 @media (max-width: 460px) {
+  /* El avatar de la persona es decorativo y ya lo dice la posicion del carril:
+     se retira para devolverle ancho al texto de la pregunta. */
+  .mensaje--usuario {
+    max-width: 100%;
+  }
+
+  .mensaje--usuario .mensaje__avatar {
+    display: none;
+  }
+
+  /* El carril del agente conserva riel y avatar, solo que mas estrechos. */
+  .mensaje--agente {
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+    column-gap: var(--esp-2);
+  }
+
+  .mensaje--agente > .mensaje__avatar {
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: var(--radio-sm);
+  }
+
+  .mensaje--agente::before {
+    top: calc(1.5rem + var(--esp-2));
+    left: calc(0.75rem - 1px);
+  }
+
   .redactor__ayuda {
     display: none;
   }

@@ -26,6 +26,12 @@ pillow-avif-plugin>=1.4     # el único .avif del corpus (F2-SWF-065)
 # con bloques=[] y el motivo en `errores`; el pipeline no se detiene.
 pytesseract>=0.3.10,<0.4
 
+# Adjuntos de la conversacion (app/adjuntos). Word y PowerPoint no estaban en
+# el corpus de Etapa 1, asi que sus lectores entran aqui por primera vez.
+python-multipart>=0.0.9,<1   # multipart/form-data de POST /adjuntos
+python-docx>=1.1,<2          # .docx, MIT
+python-pptx>=1.0,<2          # .pptx, MIT
+
 # RAM disponible, para el valor por defecto de --procesos (orquestador.py)
 psutil>=5.9,<7
 

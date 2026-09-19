@@ -104,20 +104,36 @@ class TraceContext:
         )
         self.revision += 1
 
-    def agregar_tool(self, parametros: dict[str, Any], cantidad: int, latencia_ms: int) -> None:
+    def agregar_tool(
+        self,
+        parametros: dict[str, Any],
+        cantidad: int,
+        latencia_ms: int,
+        *,
+        nombre: str = "buscar_corpus",
+        agente: str = "agente_rag",
+        resumen: dict[str, Any] | None = None,
+    ) -> None:
+        """Registra la ejecucion de una tool.
+
+        Los valores por defecto son los de `buscar_corpus`, que era la unica
+        tool cuando se escribio esto: asi las llamadas existentes no cambian.
+        `leer_adjunto` pasa los suyos porque corre en el Orquestador, antes de
+        que exista ningun agente RAG en el turno.
+        """
         inicio = ahora()
-        if "agente_rag" not in self.agents_invoked:
-            self.agents_invoked.append("agente_rag")
+        if agente not in self.agents_invoked:
+            self.agents_invoked.append(agente)
         self.spans.append(
             {
                 "order": len(self.spans) + 1,
                 "attempt": 1,
                 "class": "tool",
-                "agent": "agente_rag",
+                "agent": agente,
                 "model_runtime_id": None,
-                "tool": "buscar_corpus",
+                "tool": nombre,
                 "parameters": parametros,
-                "result_summary": {"fragmentos": cantidad},
+                "result_summary": resumen if resumen is not None else {"fragmentos": cantidad},
                 "input_tokens": 0,
                 "output_tokens": 0,
                 "cost_usd": "0.000000",
