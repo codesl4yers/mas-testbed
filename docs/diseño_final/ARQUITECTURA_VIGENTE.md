@@ -1,5 +1,10 @@
 # Arquitectura vigente: orquestador y RAG
 
+> Extensión implementada de Reto 2: `/informes/chat` añade `agente_compositor`,
+> autenticación y exportaciones completas/resumidas con marca de agua.
+> `/chat` mantiene el contrato de Reto 1. Ver [Informes PDF](INFORMES_PDF.md)
+> para configuración, persistencia y límites geoespaciales de esta versión.
+
 Decisión del equipo: exactamente dos agentes en el alcance actual de Reto 1.
 Este documento fija sus responsabilidades y prevalece sobre propuestas anteriores
 de router determinista, agentes de seguridad, Viz o resumen independientes.

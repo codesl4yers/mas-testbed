@@ -149,6 +149,17 @@ Tesseract el pipeline no se detiene: los documentos que lo necesitan salen con
 
 ## Interfaz web (`frontend/`)
 
+### Informes PDF y visualizaciones de Reto 2
+
+La interfaz incluye **Exportar** con inicio de sesión, conversación completa e
+informe resumido por el tercer agente compositor. Incluye tablas, gráficas,
+matrices de calor y puntos/intensidad geográfica WGS84 con evidencia. El backend
+añade usuario autenticado y fecha del servidor en todas las páginas del PDF.
+Configurar `REPORTS_USERS_JSON` y el volumen `REPORTS_DB` siguiendo
+[la guía de informes](docs/diseño_final/INFORMES_PDF.md). No se añade un cuarto agente.
+
+### Conexión y despliegue
+
 React + Vite, conectada a esta API por `POST /chat` y `GET /health`. Se
 publica en **otro dominio** del mismo servidor, así que:
 

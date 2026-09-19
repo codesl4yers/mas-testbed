@@ -10,9 +10,11 @@ services:
       - .env.local
     environment:
       RUTA_DATOS: /datos
+      REPORTS_DB: /app/var/informes.sqlite3
     volumes:
       - ./base_vectorial/encoder_granite-embedding-311m-multilingual-r2:/datos:ro
       - hf-cache:/cache/huggingface
+      - reports-data:/app/var
     restart: unless-stopped
 
   frontend:
@@ -29,3 +31,4 @@ services:
 
 volumes:
   hf-cache:
+  reports-data:

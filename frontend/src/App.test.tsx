@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { ADMIN_INICIAL } from './datos/usuarios'
+import { establecerCuentaDePrueba } from './servicios/informes'
 import {
   ENDPOINT,
   RESPUESTA_BLOQUEADA,
@@ -13,12 +13,10 @@ import {
 } from './test/backend'
 
 function preparar() {
+  establecerCuentaDePrueba({ token:'test',usuario:'admin',nombre:'Administrador',rol:'admin',correo:'' })
   // Movimiento reducido: el servicio emite los estados sin pausas.
   window.localStorage.setItem('adastra:preferencias', JSON.stringify({ movimiento: 'reducido' }))
   document.documentElement.dataset.movimiento = 'reducido'
-  // Sin sesión la aplicación entera es la pantalla de acceso; estas pruebas
-  // son del escritorio, así que se entra ya dentro. La puerta se prueba aparte.
-  window.localStorage.setItem('adastra:sesion', ADMIN_INICIAL.id)
   const usuario = userEvent.setup()
   render(<App />)
   return usuario
@@ -56,8 +54,8 @@ describe('App conectada al backend', () => {
     expect(await within(hilo()).findByText(RESPUESTA_OK.respuesta)).toBeInTheDocument()
     expect(within(hilo()).getByText('¿Qué dice el corpus sobre residuos en órbita baja?')).toBeInTheDocument()
 
-    const llamadaChat = fetchSimulado.mock.calls.find(([url]) => String(url).endsWith('/chat'))
-    expect(llamadaChat?.[0]).toBe(`${ENDPOINT}/chat`)
+    const llamadaChat = fetchSimulado.mock.calls.find(([url]) => String(url) === `${ENDPOINT}/informes/chat`)
+    expect(llamadaChat?.[0]).toBe(`${ENDPOINT}/informes/chat`)
     expect(JSON.parse(String(llamadaChat?.[1]?.body))).toMatchObject({
       input: '¿Qué dice el corpus sobre residuos en órbita baja?',
     })
@@ -99,7 +97,7 @@ describe('App conectada al backend', () => {
     await waitFor(() => expect(within(hilo()).getAllByText(RESPUESTA_OK.respuesta)).toHaveLength(2))
 
     const cuerpos = fetchSimulado.mock.calls
-      .filter(([url]) => String(url).endsWith('/chat'))
+      .filter(([url]) => String(url) === `${ENDPOINT}/informes/chat`)
       .map(([, init]) => JSON.parse(String(init?.body)))
     expect(cuerpos).toHaveLength(2)
     expect(cuerpos[0].session_id).toBeTruthy()

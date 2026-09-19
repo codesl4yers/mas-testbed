@@ -60,6 +60,28 @@ export function simularBackend(
   const adjuntos = rutas.adjuntos ?? (() => json(ADJUNTO_OCR, 201))
   const fetchSimulado = vi.fn(async (entrada: RequestInfo | URL, init?: RequestInit) => {
     const url = String(entrada)
+    if (url.endsWith('/informes/login')) {
+      const credenciales = JSON.parse(String(init?.body ?? '{}')) as { usuario?: string }
+      if (credenciales.usuario === 'p.restrepo') return json({ detail: 'La cuenta está inactiva.' }, 401)
+      if (!['admin', 'l.moreno', 'j.castillo'].includes(credenciales.usuario ?? '')) {
+        return json({ detail: 'Ese usuario no existe.' }, 401)
+      }
+      const esAdmin = credenciales.usuario === 'admin'
+      return json({
+        token: 'token-prueba', usuario: credenciales.usuario,
+        nombre: esAdmin ? 'Administrador' : 'Laura Moreno',
+        rol: esAdmin ? 'admin' : 'analista', correo: `${credenciales.usuario}@adastra.local`,
+      })
+    }
+    if (url.endsWith('/informes/logout')) return json({ ok: true })
+    if (url.endsWith('/informes/usuarios')) {
+      if (init?.method === 'POST') return json({ creados: ['nuevo'] }, 201)
+      return json([
+        { usuario: 'admin', nombre: 'Administrador', correo: 'admin@adastra.local', rol: 'admin', estado: 'activo', creado_en: 1, ultimo_acceso: 2 },
+        { usuario: 'l.moreno', nombre: 'Laura Moreno', correo: 'l.moreno@adastra.local', rol: 'analista', estado: 'activo', creado_en: 1, ultimo_acceso: null },
+      ])
+    }
+    if (/\/informes\/usuarios\/[^/]+\/estado\?activo=/.test(url)) return json({ ok: true })
     if (url.endsWith('/health')) return health(url, init)
     if (url.endsWith('/chat')) return chat(url, init)
     if (url.endsWith('/adjuntos')) return adjuntos(url, init)

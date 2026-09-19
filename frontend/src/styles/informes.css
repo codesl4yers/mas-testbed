@@ -1,0 +1,45 @@
+.informe-dialogo { width: min(560px, 92vw); max-height: 90vh; overflow: auto; border: 1px solid var(--borde); border-radius: 16px; padding: 24px; background: var(--superficie, white); color: var(--tinta, #102a40); }
+.informe-dialogo::backdrop { background: #07122799; }
+.informe-dialogo h2 { margin-bottom: 16px; }
+.informe-dialogo p { margin: 12px 0; line-height: 1.5; }
+.informe-dialogo label { display: block; margin: 12px 0; }
+.informe-dialogo input:not([type=radio]) { display: block; width: 100%; padding: 10px; border: 1px solid #9aafbf; border-radius: 6px; margin-top: 6px; }
+.informe-controles { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.informe-visual { margin: 16px 0; padding: 18px; border: 1px solid var(--borde, #ccd6df); border-radius: 12px; min-width: 0; }
+.informe-visual h3 { margin-bottom: 8px; }
+.informe-visual p { margin-bottom: 10px; line-height: 1.5; }
+.informe-motivo { font-size: .9rem; }
+.informe-grafica { overflow-x: auto; background: #fff; border-radius: 8px; color: #102a40; }
+.informe-grafica svg { width: 100%; min-width: 560px; display: block; font-family: sans-serif; font-size: 11px; }
+.informe-grafica circle[role=button]:focus { stroke: #000; stroke-width: 3; }
+.informe-tabla { overflow-x: auto; max-height: 450px; }
+.informe-visual details { margin-top: 12px; }
+.informe-visual summary { cursor: pointer; }
+.informe-tablero { overflow: auto; padding: 24px; height: 100%; }
+
+/* Acceso y administración acoplados desde Reto 2 a la autenticación real. */
+.acceso { display:grid; place-items:center; min-height:100dvh; padding:24px; background:var(--plano); }
+.acceso__tarjeta { width:min(100%,24rem); padding:24px; border:1px solid var(--borde); border-radius:16px; background:var(--superficie); }
+.acceso__marca { display:flex; align-items:center; gap:12px; margin-bottom:20px; }
+.acceso__sello { width:42px; height:42px; border-radius:10px; }
+.acceso__marca h1 { font-size:1.25rem; }
+.acceso__marca p,.acceso__pie { color:var(--tinta-3); font-size:.78rem; line-height:1.5; }
+.acceso__formulario,.usuarios__alta { display:flex; flex-direction:column; gap:12px; }
+.acceso__entrar { justify-content:center; margin-top:6px; }
+.acceso__error { color:var(--critico-tinta); font-size:.82rem; }
+.acceso__pie { margin-top:18px; padding-top:12px; border-top:1px solid var(--borde); }
+.campo { display:flex; flex-direction:column; gap:5px; font-size:.78rem; font-weight:600; }
+.campo__control { width:100%; padding:9px 11px; border:1px solid var(--borde-fuerte); border-radius:7px; background:var(--superficie); color:var(--tinta); }
+.campo__conBoton { position:relative; display:block; }
+.campo__conBoton .campo__control { padding-right:42px; }
+.campo__boton { position:absolute; right:5px; top:50%; translate:0 -50%; display:grid; place-items:center; width:30px; height:30px; border:0; background:none; color:var(--tinta-2); }
+.barra__usuario { display:inline-flex; align-items:center; gap:7px; max-width:11rem; }
+.barra__inicial { display:grid; place-items:center; width:29px; height:29px; border-radius:50%; background:var(--marca); color:var(--marca-tinta); font-size:.75rem; font-weight:700; }
+.barra__quien { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.8rem; }
+.modal { position:fixed; inset:0; z-index:50; display:grid; place-items:center; padding:20px; }
+.modal__caja { position:relative; width:min(68rem,96vw); max-height:90dvh; overflow:auto; border:1px solid var(--borde); border-radius:16px; background:var(--plano); }
+.usuarios { padding:22px; }
+.usuarios__cabecera { display:flex; justify-content:space-between; gap:12px; margin-bottom:18px; }
+.usuarios__columnas { display:grid; grid-template-columns:minmax(16rem,20rem) minmax(0,1fr); gap:16px; align-items:start; }
+.usuarios__alta,.tabla__marco { padding:16px; border:1px solid var(--borde); border-radius:10px; background:var(--superficie); overflow:auto; }
+@media(max-width:860px){.usuarios__columnas{grid-template-columns:1fr}.barra__quien{display:none}}

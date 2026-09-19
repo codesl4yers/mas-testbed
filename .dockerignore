@@ -18,3 +18,7 @@ auxiliar/fixtures
 
 frontend
 .claude
+tmp
+var
+output
+.pnpm-store

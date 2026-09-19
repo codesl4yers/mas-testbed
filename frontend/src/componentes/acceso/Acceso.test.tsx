@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../../App'
 import { ADMIN_INICIAL, USUARIOS_DEMO } from '../../datos/usuarios'
 import { ENDPOINT, simularBackend } from '../../test/backend'
+import { establecerCuentaDePrueba } from '../../servicios/informes'
 
 /*
  * La puerta de entrada. Lo que se fija aquí no es el aspecto sino las dos
@@ -26,6 +27,7 @@ async function entrarComo(usuario: ReturnType<typeof userEvent.setup>, nombre: s
 
 describe('Acceso', () => {
   beforeEach(() => {
+    establecerCuentaDePrueba(null)
     vi.stubEnv('VITE_ENDPOINT_AGENTE', ENDPOINT)
     vi.stubEnv('VITE_MODO_DEMO', '')
     simularBackend()
@@ -44,13 +46,13 @@ describe('Acceso', () => {
     // El enunciado no admite registro abierto: el alta la hace el administrador.
     expect(screen.queryByRole('button', { name: /registr/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /registr/i })).not.toBeInTheDocument()
-    expect(screen.getByText(/no admite registro abierto/i)).toBeInTheDocument()
+    expect(screen.getByText(/no existe registro abierto/i)).toBeInTheDocument()
   })
 
-  it('avisa de que es una maqueta sin autenticación', () => {
+  it('no presenta la autenticación como una maqueta', () => {
     montar()
 
-    expect(screen.getByRole('note')).toHaveTextContent(/Maqueta/)
+    expect(screen.queryByText(/Maqueta/)).not.toBeInTheDocument()
   })
 
   it('un usuario que no existe no entra', async () => {

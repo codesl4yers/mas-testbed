@@ -8,7 +8,7 @@ const ALTO = 232
 const MARGEN = { arriba: 22, derecha: 10, abajo: 40, izquierda: 52 }
 
 /** Comparación de magnitudes entre categorías: la codificación más precisa. */
-export function Barras({ conjunto }: { conjunto: ConjuntoCategorico }) {
+export function Barras({ conjunto, alto = ALTO }: { conjunto: ConjuntoCategorico; alto?: number }) {
   const { ref, ancho } = useMedida<HTMLDivElement>()
   const [tip, setTip] = useState<Tip | null>(null)
 
@@ -18,14 +18,14 @@ export function Barras({ conjunto }: { conjunto: ConjuntoCategorico }) {
   const tope = marcas[marcas.length - 1]
 
   const anchoTrama = Math.max(ancho - MARGEN.izquierda - MARGEN.derecha, 10)
-  const altoTrama = ALTO - MARGEN.arriba - MARGEN.abajo
+  const altoTrama = alto - MARGEN.arriba - MARGEN.abajo
   const banda = anchoTrama / datos.length
   const anchoBarra = Math.max(8, Math.min(banda - 10, 64))
   const escalaY = (valor: number) => altoTrama - (valor / tope) * altoTrama
 
   return (
     <div className="grafica" ref={ref}>
-      <svg width={ancho} height={ALTO} role="img" aria-label={`${conjunto.titulo}. ${conjunto.descripcion}`}>
+      <svg width={ancho} height={alto} role="img" aria-label={`${conjunto.titulo}. ${conjunto.descripcion}`}>
         <g transform={`translate(${MARGEN.izquierda},${MARGEN.arriba})`}>
           {marcas.map((marca) => (
             <g key={marca} transform={`translate(0,${escalaY(marca)})`}>

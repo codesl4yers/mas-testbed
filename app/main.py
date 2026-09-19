@@ -20,6 +20,7 @@ from app.model_client import ModelClient
 from app.retrieval import RetrievalIndex
 from app.service import AgentService
 from app.settings import Settings, origenes_cors
+from app.reports.api import router as reports_router
 
 log = logging.getLogger(__name__)
 
@@ -86,10 +87,12 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=origenes_cors(),
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
     allow_credentials=False,
     max_age=600,
 )
+
+app.include_router(reports_router)
 
 
 @app.get("/health")

@@ -19,6 +19,7 @@ import {
   type SaludApi,
 } from './contrato'
 import { simularConsulta } from './simulacion'
+import { cabeceraAuth, cuentaActual, type TurnoGuardado } from './informes'
 
 /* ==========================================================================
    Capa de servicio del agente.
@@ -136,17 +137,19 @@ export async function enviarChat(
   endpoint: string,
   peticion: PeticionChat,
   senal?: AbortSignal,
-): Promise<RespuestaChat> {
+): Promise<RespuestaChat & { informe?: TurnoGuardado }> {
   const respuesta = await pedir(
-    `${endpoint}/chat`,
+    `${endpoint}${cuentaActual() ? '/informes/chat' : '/chat'}`,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...cabeceraAuth() },
       body: JSON.stringify(peticion),
     },
     senal,
   )
-  const cuerpo = await leerJson(respuesta)
+  const recibido = await leerJson(respuesta)
+  const informe = cuentaActual() && recibido && typeof recibido === 'object' && 'composicion' in recibido ? recibido as TurnoGuardado : undefined
+  const cuerpo = informe ? informe.respuesta : recibido
   if (!respuesta.ok) {
     throw new ErrorAgente(
       mensajePorEstado(respuesta.status, detalleDeError(cuerpo)),
@@ -157,7 +160,7 @@ export async function enviarChat(
   if (!esRespuestaChat(cuerpo)) {
     throw new ErrorAgente('La respuesta del agente no tiene el formato esperado.', 'contrato')
   }
-  return cuerpo
+  return { ...cuerpo, ...(informe ? { informe } : {}) }
 }
 
 /* --- Adjuntos -------------------------------------------------------------- */
@@ -209,7 +212,7 @@ export async function subirAdjunto(
   cuerpo.append('archivo', archivo, archivo.name)
 
   // Sin `Content-Type`: el navegador tiene que poner el boundary del multipart.
-  const respuesta = await pedir(`${endpoint}/adjuntos`, { method: 'POST', body: cuerpo }, senal)
+  const respuesta = await pedir(`${endpoint}${cuentaActual() ? '/informes/adjuntos' : '/adjuntos'}`, { method: 'POST', body: cuerpo, ...(cuentaActual() ? { headers: cabeceraAuth() } : {}) }, senal)
   const json = await leerJson(respuesta)
   if (!respuesta.ok) {
     throw new ErrorAgente(
@@ -320,7 +323,7 @@ async function consultarAgente(
       )
     : undefined
 
-  let respuesta: RespuestaChat
+  let respuesta: RespuestaChat & { informe?: TurnoGuardado }
   try {
     respuesta = await enviarChat(
       endpoint,
@@ -341,6 +344,12 @@ async function consultarAgente(
   }
 
   const mensaje = mensajeDesde(respuesta, nuevoId('msg'), Date.now())
+  if (respuesta.informe) {
+    mensaje.visuales = respuesta.informe.composicion.visuales
+    mensaje.notaVisual = respuesta.informe.composicion.nota
+    mensaje.turnoGuardado = respuesta.informe.orden
+    mensaje.conjuntos = mensaje.visuales.map(v => v.id)
+  }
   const hallazgos = mensaje.fuentes ?? []
   const agente = respuesta.metadata.agentes_invocados.at(-1) ?? 'orquestador'
 

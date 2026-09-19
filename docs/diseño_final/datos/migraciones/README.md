@@ -14,6 +14,7 @@ separado.
 | 006 | `006_vistas_materializadas.sql` | cinco vistas; depende de 003 y 005 |
 | 007 | `007_tarifas_litellm.sql` | catálogo real de Llama y Qwen publicado por LiteLLM; depende de 004 |
 | 008 | `008_contexto_conversacional.sql` | cadena HMAC, modos de contexto y repetición en `sesion`/`turno`; depende de 004 |
+| 009 | `009_agente_compositor.sql` | admite el compositor de Reto 2 en spans; depende de 004 |
 | 900 | `900_roles_y_permisos.sql` | roles, grants, secuencias y default privileges; se ejecuta al final |
 
 Se ejecutan desde una base vacía, abortan ante el primer error y luego se prueban

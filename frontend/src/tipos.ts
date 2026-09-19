@@ -168,6 +168,9 @@ export interface MetadataRespuesta {
 export type RolMensaje = 'usuario' | 'agente'
 
 export interface Mensaje {
+  visuales?: import('./servicios/informes').VisualInforme[]
+  notaVisual?: string
+  turnoGuardado?: number
   id: string
   rol: RolMensaje
   texto: string
@@ -183,6 +186,7 @@ export interface Mensaje {
 }
 
 export interface Conversacion {
+  sessionId?: string
   id: string
   titulo: string
   actualizadaEn: number

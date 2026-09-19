@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react'
-import { SUGERENCIAS } from '../../datos/agente'
 import type { Adjunto, Conversacion, EstadoAgente as Estado } from '../../tipos'
 import { Icono } from '../ui/Icono'
 import { Burbuja } from './Burbuja'
@@ -42,20 +41,11 @@ export function PanelChat({ conversacion, estado, alEnviar, alCancelar, alVerEnT
             </span>
             <h2 className="bienvenida__titulo">Habla con Orión</h2>
             <p className="bienvenida__texto">
-              Orión decide si responde con recuperación sobre el índice o si delega la
-              consulta al agente RAG. El componente de visualización queda reservado para
-              el tablero de Reto 2. Toda afirmación queda citada con su{' '}
+              Orión consulta las fuentes con el agente RAG. Inicia sesión desde Exportar
+              para guardar tus conversaciones y obtener tablas, gráficas, mapas de calor
+              e información geoespacial cuando haya datos verificables. Cada dato conserva su{' '}
               <code>doc_id</code> y <code>chunk_id</code>.
             </p>
-            <ul className="bienvenida__sugerencias">
-              {SUGERENCIAS.map((sugerencia) => (
-                <li key={sugerencia}>
-                  <button type="button" className="bienvenida__sugerencia" onClick={() => alEnviar(sugerencia)}>
-                    {sugerencia}
-                  </button>
-                </li>
-              ))}
-            </ul>
           </div>
         ) : (
           <div className="chat__mensajes" role="log" aria-live="polite" aria-relevant="additions text">
