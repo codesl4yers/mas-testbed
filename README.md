@@ -157,6 +157,29 @@ publica en **otro dominio** del mismo servidor, así que:
 - la API autoriza ese dominio con `CORS_ORIGINS` (lista separada por comas;
   sin la variable solo acepta `localhost:5173` y `:4173`).
 
+### Acceso y usuarios — MAQUETA
+
+La interfaz arranca en una pantalla de acceso y **no admite registro abierto**:
+el alta la hace un administrador desde su propio módulo, a mano o subiendo un
+CSV. Cada usuario ve su propio historial de conversaciones.
+
+Nada de esto tiene lógica todavía. En concreto:
+
+- **No hay autenticación.** `useSesion` comprueba que el usuario exista en
+  `src/datos/usuarios.ts` y esté activo; acepta cualquier contraseña y no
+  guarda ninguna. La pantalla de acceso lo dice en un aviso visible.
+- **El padrón vive en `localStorage`**, no en una base. Un alta no envía
+  invitación ni crea credenciales.
+- **El CSV sí se lee** en el navegador (`src/lib/padron.ts`) porque sin ver las
+  filas y sus avisos la pantalla no se puede juzgar. El `.xlsx` se reconoce
+  pero no se abre: es un ZIP con XML y su lectura va en el backend.
+- **El historial por usuario** solo se separa en la maqueta remontando el
+  escritorio al cambiar de sesión. El de verdad es el de `session_id` en
+  PostgreSQL, y está sin conectar.
+
+Usuarios de prueba: `admin` (administrador) y `l.moreno`, `j.castillo`
+(analistas). `p.restrepo` está inactivo, para poder ver ese caso.
+
 ```bash
 # API sin índice ni encoder (recuperación léxica sobre resultados.jsonl)
 python auxiliar/scripts/servidor_e2e.py --puerto 8000

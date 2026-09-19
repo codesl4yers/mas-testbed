@@ -1812,3 +1812,368 @@
   0% { background-position: 120% 0; }
   100% { background-position: -20% 0; }
 }
+
+/* ==========================================================================
+   Acceso, usuarios e importacion — MAQUETA
+   ========================================================================== */
+
+.acceso {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: var(--esp-4);
+  background: var(--plano);
+}
+
+.acceso__tarjeta {
+  width: 100%;
+  max-width: 24rem;
+  padding: var(--esp-5, 1.5rem);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-lg);
+  background: var(--superficie);
+}
+
+.acceso__marca {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+  margin-bottom: var(--esp-4);
+}
+
+.acceso__sello {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radio-md);
+}
+
+.acceso__titulo {
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+
+.acceso__subtitulo {
+  font-size: 0.75rem;
+  color: var(--tinta-3);
+}
+
+.acceso__formulario {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+
+.acceso__entrar {
+  justify-content: center;
+  margin-top: var(--esp-2);
+}
+
+.acceso__error {
+  font-size: 0.8125rem;
+  color: var(--critico-tinta);
+}
+
+.acceso__pie {
+  margin-top: var(--esp-4);
+  padding-top: var(--esp-3);
+  border-top: 1px solid var(--borde);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--tinta-3);
+}
+
+/* El aviso de maqueta no es decorativo: sin el, una pantalla de acceso que
+   acepta cualquier clave se confunde con una terminada. */
+.acceso__maqueta,
+.usuarios__maqueta {
+  margin-top: var(--esp-3);
+  padding: var(--esp-2) var(--esp-3);
+  border: 1px dashed var(--alerta);
+  border-radius: var(--radio-md);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--alerta-tinta);
+}
+
+.acceso__maqueta code {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+}
+
+/* --- Campos de formulario ------------------------------------------------ */
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.campo--enLinea {
+  margin-bottom: var(--esp-3);
+}
+
+.campo__rotulo {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--tinta-2);
+}
+
+.campo__control {
+  width: 100%;
+  padding: 0.5rem var(--esp-3);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-md);
+  background: var(--superficie);
+  color: var(--tinta);
+  font-size: 0.875rem;
+  outline: none;
+}
+
+.campo__control:focus {
+  border-color: var(--foco);
+  box-shadow: 0 0 0 3px var(--foco-halo);
+}
+
+.campo__conBoton {
+  position: relative;
+  display: block;
+}
+
+.campo__boton {
+  position: absolute;
+  top: 50%;
+  right: 0.375rem;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: var(--radio-sm);
+  background: none;
+  color: var(--tinta-3);
+  transform: translateY(-50%);
+}
+
+.campo__boton:hover {
+  color: var(--tinta);
+}
+
+.enlace {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--marca);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* --- Barra: quien esta dentro -------------------------------------------- */
+
+.barra__usuario {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-2);
+  max-width: 11rem;
+}
+
+.barra__inicial {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radio-pill);
+  background: var(--marca);
+  color: var(--marca-tinta);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.barra__quien {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+}
+
+/* --- Modulo de usuarios --------------------------------------------------- */
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: var(--esp-4);
+}
+
+.modal__caja {
+  position: relative;
+  width: min(64rem, 100%);
+  max-height: min(46rem, 90dvh);
+  overflow-y: auto;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-lg);
+  background: var(--plano);
+}
+
+.usuarios {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  padding: var(--esp-4);
+}
+
+.usuarios__cabecera {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-3);
+}
+
+.usuarios__cabecera > div:first-child {
+  flex: 1 1 auto;
+}
+
+.usuarios__titulo {
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+.usuarios__resumen {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--tinta-3);
+}
+
+.usuarios__columnas {
+  display: grid;
+  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+  gap: var(--esp-4);
+  align-items: start;
+}
+
+.usuarios__alta,
+.importar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  padding: var(--esp-4);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-md);
+  background: var(--superficie);
+}
+
+.usuarios__listado {
+  padding: var(--esp-4);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-md);
+  background: var(--superficie);
+}
+
+.usuarios__restablecer {
+  margin-top: var(--esp-3);
+}
+
+.importar__cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-3);
+}
+
+.importar__titulo {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.importar__zona {
+  display: grid;
+  place-items: center;
+  gap: var(--esp-2);
+  padding: var(--esp-4);
+  border: 1px dashed var(--borde-fuerte);
+  border-radius: var(--radio-md);
+  background: var(--superficie-2);
+  color: var(--tinta-3);
+  text-align: center;
+}
+
+.importar__zona--activa {
+  border-color: var(--foco);
+  background: var(--marca-tenue);
+}
+
+.importar__instruccion {
+  font-size: 0.8125rem;
+  color: var(--tinta-2);
+}
+
+.importar__columnas {
+  font-size: 0.6875rem;
+  color: var(--tinta-3);
+}
+
+.importar__aviso {
+  font-size: 0.75rem;
+  color: var(--tinta-2);
+}
+
+.importar__aviso--error {
+  color: var(--critico-tinta);
+}
+
+.importar__aviso--pendiente {
+  color: var(--alerta-tinta);
+}
+
+.importar__acciones {
+  display: flex;
+  gap: var(--esp-2);
+}
+
+.tabla__marco {
+  max-height: 22rem;
+  overflow: auto;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-md);
+}
+
+.tabla__num {
+  width: 3.5rem;
+}
+
+.tabla__estado {
+  white-space: normal;
+  color: var(--tinta-3);
+}
+
+/* Una fila con avisos no se va a dar de alta: se marca, no se esconde. */
+.tabla__fila--aviso {
+  background: var(--alerta-tenue, var(--superficie-2));
+}
+
+.tabla__fila--aviso .tabla__estado {
+  color: var(--alerta-tinta);
+}
+
+.tabla__vacia {
+  padding: var(--esp-4);
+  color: var(--tinta-3);
+  text-align: center !important;
+}
+
+.chip--ok {
+  color: var(--ok-tinta);
+  border-color: var(--ok);
+}
+
+.chip--apagado {
+  color: var(--tinta-3);
+}
+
+@media (max-width: 860px) {
+  .usuarios__columnas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

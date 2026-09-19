@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useEstadoConexion } from '../hooks/useEstadoConexion'
 import type { EstadoConexion } from '../servicios/agente'
-import type { Preferencias } from '../tipos'
+import { ETIQUETA_ROL, type Preferencias, type Usuario } from '../tipos'
 import { PanelAccesibilidad } from './PanelAccesibilidad'
 import { Icono } from './ui/Icono'
 import orionIcono from '../assets/orion-icono.png'
@@ -35,6 +35,10 @@ interface Props {
   preferencias: Preferencias
   actualizar: <C extends keyof Preferencias>(clave: C, valor: Preferencias[C]) => void
   restablecer: () => void
+  usuario: Usuario
+  /** Solo el administrador lo recibe; sin él, el botón no se pinta. */
+  alAbrirUsuarios?: () => void
+  alSalir: () => void
 }
 
 export function BarraSuperior({
@@ -46,6 +50,9 @@ export function BarraSuperior({
   preferencias,
   actualizar,
   restablecer,
+  usuario,
+  alAbrirUsuarios,
+  alSalir,
 }: Props) {
   const [abierto, setAbierto] = useState(false)
   const conexion = describirConexion(useEstadoConexion())
@@ -89,6 +96,35 @@ export function BarraSuperior({
             <Icono nombre="panelDerecho" />
           </button>
         )}
+
+        {alAbrirUsuarios && (
+          <button
+            type="button"
+            className={`btn ${compacto ? 'btn--fantasma btn--icono' : 'btn--peq'}`}
+            onClick={alAbrirUsuarios}
+            aria-label="Abrir el módulo de usuarios"
+          >
+            <Icono nombre="personas" tam={15} />
+            {!compacto && 'Usuarios'}
+          </button>
+        )}
+
+        <span className="barra__usuario" title={`${usuario.nombre} · ${ETIQUETA_ROL[usuario.rol]}`}>
+          <span className="barra__inicial" aria-hidden="true">
+            {usuario.nombre.slice(0, 1).toUpperCase()}
+          </span>
+          {!compacto && <span className="barra__quien">{usuario.nombre}</span>}
+        </span>
+
+        <button
+          type="button"
+          className="btn btn--fantasma btn--icono"
+          onClick={alSalir}
+          aria-label="Cerrar sesión"
+          title="Cerrar sesión"
+        >
+          <Icono nombre="salir" />
+        </button>
 
         <div className="barra__a11y">
           <button
