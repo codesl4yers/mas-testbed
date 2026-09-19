@@ -4,6 +4,13 @@ CODEFEST Ad Astra 2026 · Etapa 2 · 18 sep 2026
 Estado: **decisión cerrada**: pesos versionados dentro de la imagen; índices y
 datos RAG en volumen o storage externo.
 
+Implementación MVP local: `Dockerfile` multi-stage, `compose.yaml` y servicio
+FastAPI en `app/`. El target `local` conserva la caché del encoder en un volumen;
+el target final `production` hornea la revisión
+`44399559930365213510b1ee2eb15ded83374f0e` y fuerza modo offline. La imagen aún
+debe construirse y reiniciarse en una máquina con Docker antes de conectarla a
+Coolify.
+
 Cómo llega la base de conocimiento al contenedor, qué se verifica al arrancar y
 qué se puede cambiar sin rebuild. Es el documento que más riesgo concentra:
 los fallos de aquí no degradan el puntaje, impiden responder.

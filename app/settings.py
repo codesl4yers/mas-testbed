@@ -1,0 +1,124 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+
+MODELOS_ADMITIDOS = (
+    "Meta Llama 3.3 70B Instruct",
+    "Qwen3-Next-80B-A3B",
+)
+
+
+def _entero(nombre: str, defecto: int, minimo: int = 1) -> int:
+    valor = int(os.getenv(nombre, str(defecto)))
+    if valor < minimo:
+        raise ValueError(f"{nombre} debe ser >= {minimo}")
+    return valor
+
+
+def _decimal(nombre: str, defecto: str) -> Decimal:
+    try:
+        valor = Decimal(os.getenv(nombre, defecto))
+    except InvalidOperation as error:
+        raise ValueError(f"{nombre} no es un decimal valido") from error
+    if valor < 0:
+        raise ValueError(f"{nombre} no puede ser negativo")
+    return valor
+
+
+@dataclass(frozen=True)
+class Settings:
+    ruta_datos: Path
+    encoder: str
+    encoder_path: str
+    model_provider: str
+    model_api_base: str
+    model_api_key: str
+    model_runtime_id: str
+    modelo_agentes: str
+    esfuerzo_orquestador: str
+    esfuerzo_rag: str
+    presupuesto_usd_por_turno: Decimal
+    precio_input_usd_por_millon: Decimal
+    precio_output_usd_por_millon: Decimal
+    max_tokens_orquestador: int
+    max_tokens_rag: int
+    k_pool: int
+    k_contexto: int
+    max_fragmentos_por_documento: int
+    max_input_chars: int
+    request_timeout_s: int
+    admin_token: str
+
+    @property
+    def modo_simulado(self) -> bool:
+        return self.model_provider == "mock"
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        raiz = Path(__file__).resolve().parents[1]
+        ruta_por_defecto = raiz / "base_vectorial" / "encoder_granite-embedding-311m-multilingual-r2"
+        modelo = os.getenv("MODELO_AGENTES", MODELOS_ADMITIDOS[0])
+        if modelo not in MODELOS_ADMITIDOS:
+            raise ValueError(f"MODELO_AGENTES debe ser uno de {MODELOS_ADMITIDOS}")
+
+        proveedor = os.getenv("MODEL_PROVIDER", "mock").strip().lower()
+        api_base = os.getenv("MODEL_API_BASE", "").rstrip("/")
+        api_key = os.getenv("MODEL_API_KEY", "")
+        runtime_id = os.getenv("MODEL_RUNTIME_ID", "mock-local" if proveedor == "mock" else "")
+        precio_entrada = _decimal("PRECIO_INPUT_USD_POR_MILLON", "0")
+        precio_salida = _decimal("PRECIO_OUTPUT_USD_POR_MILLON", "0")
+
+        if proveedor != "mock":
+            faltantes = [
+                nombre
+                for nombre, valor in (
+                    ("MODEL_API_BASE", api_base),
+                    ("MODEL_API_KEY", api_key),
+                    ("MODEL_RUNTIME_ID", runtime_id),
+                )
+                if not valor
+            ]
+            if faltantes:
+                raise ValueError(f"faltan variables para el proveedor: {', '.join(faltantes)}")
+            if precio_entrada == 0 or precio_salida == 0:
+                raise ValueError(
+                    "un proveedor real exige precios positivos para aplicar el limite de costo"
+                )
+
+        esfuerzo_rag = os.getenv("ESFUERZO_RAG", "medium").lower()
+        if esfuerzo_rag not in {"medium", "high"}:
+            raise ValueError("ESFUERZO_RAG debe ser medium o high")
+
+        presupuesto = _decimal("PRESUPUESTO_USD_POR_TURNO", "0.500000")
+        if presupuesto != Decimal("0.500000"):
+            raise ValueError("PRESUPUESTO_USD_POR_TURNO debe ser exactamente 0.500000")
+
+        return cls(
+            ruta_datos=Path(os.getenv("RUTA_DATOS", str(ruta_por_defecto))),
+            encoder=os.getenv(
+                "ENCODER_ID", "ibm-granite/granite-embedding-311m-multilingual-r2"
+            ),
+            encoder_path=os.getenv("ENCODER_PATH", ""),
+            model_provider=proveedor,
+            model_api_base=api_base,
+            model_api_key=api_key,
+            model_runtime_id=runtime_id,
+            modelo_agentes=modelo,
+            esfuerzo_orquestador="low",
+            esfuerzo_rag=esfuerzo_rag,
+            presupuesto_usd_por_turno=presupuesto,
+            precio_input_usd_por_millon=precio_entrada,
+            precio_output_usd_por_millon=precio_salida,
+            max_tokens_orquestador=_entero("MAX_TOKENS_ORQUESTADOR", 180),
+            max_tokens_rag=_entero("MAX_TOKENS_RAG", 900),
+            k_pool=_entero("K_POOL", 200),
+            k_contexto=_entero("K_CONTEXTO", 10),
+            max_fragmentos_por_documento=_entero("MAX_FRAGMENTOS_POR_DOCUMENTO", 2),
+            max_input_chars=_entero("MAX_INPUT_CHARS", 8000),
+            request_timeout_s=_entero("MODEL_TIMEOUT_S", 60),
+            admin_token=os.getenv("ADMIN_TOKEN", ""),
+        )

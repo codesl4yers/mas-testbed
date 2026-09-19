@@ -46,6 +46,43 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
+## MVP local del agente (sin frontend)
+
+El backend de Etapa 2 expone `GET /health`, `GET /agent-card`, `POST /chat` y
+`GET /trace/{trace_id}`. La ruta de trazas requiere `X-Admin-Token`; Docker
+Compose usa un valor local que debe reemplazarse fuera de desarrollo. Usa el
+índice existente de Etapa 1, mantiene `TraceContext` en memoria y ejecuta
+exactamente dos agentes: Orquestador (seguridad + routing) y Agente RAG
+(recuperación + respuesta).
+
+Para probarlo sin credenciales se inicia en modo simulado. La recuperación sí
+es real; únicamente se simulan las dos respuestas generativas y la salida lo
+declara en `metadata.modo_simulado`.
+
+```bash
+# Python local; la primera ejecución descarga/cachea el encoder Granite.
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# o Docker Compose; monta el índice como /datos:ro y conserva la caché del modelo.
+docker compose up --build
+```
+
+Comprobación rápida:
+
+```bash
+curl http://localhost:8000/health
+curl -X POST http://localhost:8000/chat \
+  -H "Content-Type: application/json" \
+  -d '{"input":"¿Qué capacidades estratégicas describe el corpus?"}'
+```
+
+Para usar un endpoint generativo compatible con OpenAI, copia `.env.example`,
+configura `MODEL_PROVIDER`, `MODEL_API_BASE`, `MODEL_API_KEY`,
+`MODEL_RUNTIME_ID` y las dos tarifas por millón de tokens. El servicio rechaza
+el arranque con proveedor real si no puede aplicar el máximo de USD 0,50 por
+turno. `docker compose` usa el target `local`; el target final `production` del
+Dockerfile hornea en la imagen la revisión inmutable del encoder para Coolify.
+
 Para el OCR hace falta además el binario de **Tesseract**, que no se instala con
 `pip` (`pytesseract` es solo el envoltorio). Con los idiomas `spa+eng+por`: en
 Windows, el [instalador de UB-Mannheim](https://github.com/UB-Mannheim/tesseract/wiki);
