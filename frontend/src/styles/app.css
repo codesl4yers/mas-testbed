@@ -52,8 +52,9 @@
   width: 1.75rem;
   height: 1.75rem;
   flex: 0 0 auto;
-  border-radius: var(--radio-sm);
-  background: linear-gradient(140deg, var(--marca) 0%, var(--marca-fuerte) 55%, var(--acento) 100%);
+  border-radius: 50%;
+  object-fit: contain;
+  background: #05070f;
 }
 
 .barra__texto {

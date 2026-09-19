@@ -4,6 +4,7 @@ import type { EstadoConexion } from '../servicios/agente'
 import type { Preferencias } from '../tipos'
 import { PanelAccesibilidad } from './PanelAccesibilidad'
 import { Icono } from './ui/Icono'
+import orionIcono from '../assets/orion-icono.png'
 
 /** Rótulo, color y explicación del estado de la API del agente. */
 function describirConexion(estado: EstadoConexion): { rotulo: string; color: string; titulo: string } {
@@ -63,10 +64,10 @@ export function BarraSuperior({
       </button>
 
       <div className="barra__marca">
-        <span className="barra__sello" aria-hidden="true" />
+        <img src={orionIcono} alt="" className="barra__sello" aria-hidden="true" />
         <div className="barra__texto">
-          <span className="barra__titulo">Ad Astra</span>
-          <span className="barra__subtitulo">Orión · Asistente y tablero analítico</span>
+          <span className="barra__titulo">Orión</span>
+          <span className="barra__subtitulo">Ad Astra · Asistente y tablero analítico</span>
         </div>
       </div>
 
