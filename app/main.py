@@ -19,7 +19,9 @@ from app.conversation.store import NullSessionStore, PostgresSessionStore, Sessi
 from app.model_client import ModelClient
 from app.retrieval import RetrievalIndex
 from app.service import AgentService
-from app.settings import Settings, origenes_cors
+from app.settings import Settings, origenes_cors, ruta_usuarios
+from app.usuarios import AlmacenUsuarios
+from app.usuarios import router as router_usuarios
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +59,9 @@ async def abrir_historial(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     store: SessionStore = NullSessionStore()
+    # El acceso va antes y aparte del índice: si FAISS no carga, se puede
+    # seguir entrando y administrando usuarios.
+    app.state.usuarios = AlmacenUsuarios(ruta_usuarios())
     try:
         settings = Settings.from_env()
         retrieval = RetrievalIndex(settings)
@@ -70,6 +75,7 @@ async def lifespan(app: FastAPI):
         app.state.startup_error = f"{type(error).__name__}: {error}"
     yield
     await store.cerrar()
+    app.state.usuarios.cerrar()
 
 
 app = FastAPI(
@@ -80,16 +86,18 @@ app = FastAPI(
     redoc_url=None,
 )
 
-# El frontend vive en otro dominio: el navegador solo necesita GET y POST con
-# JSON. /trace queda fuera porque X-Admin-Token no se autoriza como cabecera.
+# El frontend vive en otro dominio. Authorization lleva el token de sesión
+# (no cookies, por eso sin credenciales); PUT y DELETE son del historial por
+# usuario. /trace queda fuera porque X-Admin-Token no se autoriza como cabecera.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origenes_cors(),
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Content-Type", "Authorization"],
     allow_credentials=False,
     max_age=600,
 )
+app.include_router(router_usuarios)
 
 
 @app.get("/health")

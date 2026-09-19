@@ -10,9 +10,12 @@ services:
       - .env.local
     environment:
       RUTA_DATOS: /datos
+      # Usuarios e historial por usuario: en un volumen para sobrevivir al redeploy.
+      USUARIOS_DB: /usuarios/usuarios.sqlite3
     volumes:
       - ./base_vectorial/encoder_granite-embedding-311m-multilingual-r2:/datos:ro
       - hf-cache:/cache/huggingface
+      - usuarios:/usuarios
     restart: unless-stopped
 
   frontend:
@@ -29,3 +32,4 @@ services:
 
 volumes:
   hf-cache:
+  usuarios:
