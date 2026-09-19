@@ -43,7 +43,8 @@ export function PanelChat({ conversacion, estado, alEnviar, alCancelar, alVerEnT
             <h2 className="bienvenida__titulo">Pregunta sobre el corpus</h2>
             <p className="bienvenida__texto">
               El orquestador decide si responde con recuperación sobre el índice o si delega la
-              instrucción al agente de visualización. Toda afirmación queda citada con su{' '}
+              consulta al agente RAG. El componente de visualización queda reservado para
+              el tablero de Reto 2. Toda afirmación queda citada con su{' '}
               <code>doc_id</code> y <code>chunk_id</code>.
             </p>
             <ul className="bienvenida__sugerencias">

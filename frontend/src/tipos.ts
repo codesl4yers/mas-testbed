@@ -96,7 +96,7 @@ export type FaseAgente = 'inactivo' | 'enrutando' | 'pensando' | 'buscando' | 'e
 
 export interface EstadoAgente {
   fase: FaseAgente
-  /** Agente que tiene el turno: orquestador o un sub-agente especializado. */
+  /** Agente que tiene el turno: orquestador o agente_rag. */
   agente: string
   detalle: string
   /** Fragmentos que van llegando durante la fase `buscando`. */

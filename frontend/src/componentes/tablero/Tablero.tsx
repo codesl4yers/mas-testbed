@@ -131,7 +131,8 @@ export function Tablero({ ids, destacadoId, alQuitar, alAnadir, alCerrar, comoPa
             <h3>El tablero se llena desde la conversación</h3>
             <p>
               Pide una comparación, una evolución en el tiempo o una ubicación y el agente de
-              visualización monta aquí la vista que corresponda al tipo de dato. También puedes
+              componente de visualización monta aquí la vista que corresponda al tipo de dato.
+              En este MVP usa datos de prueba declarados. También puedes
               añadir una vista de prueba a mano.
             </p>
           </div>

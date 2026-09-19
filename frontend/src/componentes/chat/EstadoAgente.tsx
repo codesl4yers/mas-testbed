@@ -6,8 +6,6 @@ import { TrazaBusqueda } from './TrazaBusqueda'
 const NOMBRE_AGENTE: Record<string, string> = {
   orquestador: 'Orquestador',
   agente_rag: 'Agente RAG',
-  agente_respuesta: 'Agente de respuesta',
-  agente_visualizacion: 'Agente de visualización',
 }
 
 const ROTULO: Record<Estado['fase'], string> = {

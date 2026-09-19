@@ -33,11 +33,11 @@ export const CONVERSACIONES_DEMO: Conversacion[] = [
         conjuntos: ['matriz-entidad-documento'],
         metadata: {
           num_interacciones: 2,
-          agentes_invocados: ['orquestador', 'agente_respuesta'],
+          agentes_invocados: ['orquestador', 'agente_rag'],
           tokens: { input: 2130, output: 410, total: 2540 },
           tokens_por_agente: [
-            { agente: 'orquestador', modelo: 'gpt-oss-120b', input: 1420, output: 180, total: 1600 },
-            { agente: 'agente_respuesta', modelo: 'llama-3.3-70b-instruct', input: 710, output: 230, total: 940 },
+            { agente: 'orquestador', modelo: 'meta.llama3-3-70b-instruct', input: 1420, output: 180, total: 1600 },
+            { agente: 'agente_rag', modelo: 'meta.llama3-3-70b-instruct', input: 710, output: 230, total: 940 },
           ],
           latencia_ms: 2340,
           estado: 'ok',
@@ -68,11 +68,11 @@ export const CONVERSACIONES_DEMO: Conversacion[] = [
         fuentes: fragmento('DOC-0142'),
         metadata: {
           num_interacciones: 2,
-          agentes_invocados: ['orquestador', 'agente_respuesta'],
+          agentes_invocados: ['orquestador', 'agente_rag'],
           tokens: { input: 2104, output: 368, total: 2472 },
           tokens_por_agente: [
-            { agente: 'orquestador', modelo: 'gpt-oss-120b', input: 1420, output: 180, total: 1600 },
-            { agente: 'agente_respuesta', modelo: 'llama-3.3-70b-instruct', input: 684, output: 188, total: 872 },
+            { agente: 'orquestador', modelo: 'meta.llama3-3-70b-instruct', input: 1420, output: 180, total: 1600 },
+            { agente: 'agente_rag', modelo: 'meta.llama3-3-70b-instruct', input: 684, output: 188, total: 872 },
           ],
           latencia_ms: 2110,
           estado: 'ok',
@@ -104,11 +104,11 @@ export const CONVERSACIONES_DEMO: Conversacion[] = [
         conjuntos: ['docs-por-fenomeno', 'evolucion-por-fenomeno'],
         metadata: {
           num_interacciones: 2,
-          agentes_invocados: ['orquestador', 'agente_visualizacion'],
+          agentes_invocados: ['orquestador', 'agente_rag'],
           tokens: { input: 2600, output: 592, total: 3192 },
           tokens_por_agente: [
-            { agente: 'orquestador', modelo: 'gpt-oss-120b', input: 1420, output: 180, total: 1600 },
-            { agente: 'agente_visualizacion', modelo: 'gpt-oss-120b', input: 1180, output: 412, total: 1592 },
+            { agente: 'orquestador', modelo: 'meta.llama3-3-70b-instruct', input: 1420, output: 180, total: 1600 },
+            { agente: 'agente_rag', modelo: 'meta.llama3-3-70b-instruct', input: 1180, output: 412, total: 1592 },
           ],
           latencia_ms: 3120,
           estado: 'ok',
@@ -140,11 +140,11 @@ export const CONVERSACIONES_DEMO: Conversacion[] = [
         conjuntos: ['mapa-territorial'],
         metadata: {
           num_interacciones: 2,
-          agentes_invocados: ['orquestador', 'agente_respuesta'],
+          agentes_invocados: ['orquestador', 'agente_rag'],
           tokens: { input: 2162, output: 434, total: 2596 },
           tokens_por_agente: [
-            { agente: 'orquestador', modelo: 'gpt-oss-120b', input: 1420, output: 180, total: 1600 },
-            { agente: 'agente_respuesta', modelo: 'mixtral-8x7b-instruct', input: 742, output: 254, total: 996 },
+            { agente: 'orquestador', modelo: 'meta.llama3-3-70b-instruct', input: 1420, output: 180, total: 1600 },
+            { agente: 'agente_rag', modelo: 'meta.llama3-3-70b-instruct', input: 742, output: 254, total: 996 },
           ],
           latencia_ms: 2580,
           estado: 'ok',
@@ -175,11 +175,11 @@ export const CONVERSACIONES_DEMO: Conversacion[] = [
         conjuntos: ['fragmentos-por-formato'],
         metadata: {
           num_interacciones: 2,
-          agentes_invocados: ['orquestador', 'agente_visualizacion'],
+          agentes_invocados: ['orquestador', 'agente_rag'],
           tokens: { input: 2226, output: 378, total: 2604 },
           tokens_por_agente: [
-            { agente: 'orquestador', modelo: 'gpt-oss-120b', input: 1420, output: 180, total: 1600 },
-            { agente: 'agente_visualizacion', modelo: 'gpt-oss-120b', input: 806, output: 198, total: 1004 },
+            { agente: 'orquestador', modelo: 'meta.llama3-3-70b-instruct', input: 1420, output: 180, total: 1600 },
+            { agente: 'agente_rag', modelo: 'meta.llama3-3-70b-instruct', input: 806, output: 198, total: 1004 },
           ],
           latencia_ms: 1870,
           estado: 'ok',

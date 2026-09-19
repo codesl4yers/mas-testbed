@@ -13,7 +13,7 @@ export async function simularConsulta(pregunta: string, opciones: OpcionesConsul
   const { senal, alCambiarEstado } = opciones
   const guion = guionar(pregunta)
 
-  // 1 — El orquestador decide a qué sub-agente delegar.
+  // 1 — El orquestador decide entre control y agente_rag.
   alCambiarEstado({
     fase: 'enrutando',
     agente: 'orquestador',
@@ -24,7 +24,7 @@ export async function simularConsulta(pregunta: string, opciones: OpcionesConsul
   })
   await esperar(620, senal)
 
-  // 2 — Razonamiento del sub-agente (animación de radar).
+  // 2 — Razonamiento del agente RAG (animación de radar).
   alCambiarEstado({
     fase: 'pensando',
     agente: guion.agente,

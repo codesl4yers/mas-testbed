@@ -15,7 +15,7 @@ todavía usa **datos de prueba** y cada tarjeta lo declara de forma visible.
 - Hilo con burbujas, envío con `Enter`, salto de línea con `Shift` + `Enter`, y
   botón de detener mientras el agente trabaja.
 - Cuatro estados animados del sistema multi-agente:
-  - **Enrutando** — el orquestador decide a qué sub-agente delega.
+  - **Enrutando** — el orquestador aplica seguridad y decide entre control y agente RAG.
   - **Pensando** — radar con barrido continuo y ecos.
   - **Buscando** — traza de recuperación en vivo: cada fragmento entra con su
     `doc_id`, `chunk_id`, fuente y puntaje.
