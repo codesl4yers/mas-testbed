@@ -1,29 +1,34 @@
 import { useState } from 'react'
-import { MENSAJE_FALLO, type FalloAcceso } from '../../hooks/useSesion'
 import { Icono } from '../ui/Icono'
 import orionIcono from '../../assets/orion-icono.png'
 
 interface Props {
-  alEntrar: (usuario: string, clave: string) => FalloAcceso | null
+  /** Devuelve el mensaje de error, o `null` si entró. */
+  alEntrar: (usuario: string, clave: string) => Promise<string | null>
 }
 
 /**
  * Pantalla de acceso. No hay enlace de registro y no es un descuido: el alta
  * la hace el administrador desde su módulo, nadie se da de alta a sí mismo.
- *
- * MAQUETA: el aviso de abajo no es decorativo. Una pantalla de login que
- * parece real pero acepta cualquier contraseña tiene que decirlo, o quien la
- * pruebe se llevará una idea equivocada de lo que ya está hecho.
+ * La contraseña se comprueba en el servidor (`POST /auth/login`).
  */
 export function Acceso({ alEntrar }: Props) {
   const [usuario, setUsuario] = useState('')
   const [clave, setClave] = useState('')
   const [verClave, setVerClave] = useState(false)
-  const [fallo, setFallo] = useState<FalloAcceso | null>(null)
+  const [fallo, setFallo] = useState<string | null>(null)
+  const [enviando, setEnviando] = useState(false)
 
-  function enviar(evento: React.FormEvent) {
+  async function enviar(evento: React.FormEvent) {
     evento.preventDefault()
-    setFallo(alEntrar(usuario, clave))
+    if (enviando) return
+    setEnviando(true)
+    const error = await alEntrar(usuario, clave)
+    // Si entró, este componente ya se desmontó.
+    if (error) {
+      setFallo(error)
+      setEnviando(false)
+    }
   }
 
   return (
@@ -80,12 +85,17 @@ export function Acceso({ alEntrar }: Props) {
 
           {fallo && (
             <p className="acceso__error" role="alert">
-              {MENSAJE_FALLO[fallo]}
+              {fallo}
             </p>
           )}
 
-          <button type="submit" className="btn btn--principal acceso__entrar">
-            Entrar
+          <button
+            type="submit"
+            className="btn btn--principal acceso__entrar"
+            disabled={enviando}
+            aria-busy={enviando}
+          >
+            {enviando ? 'Entrando…' : 'Entrar'}
           </button>
         </form>
 
@@ -94,11 +104,6 @@ export function Acceso({ alEntrar }: Props) {
           plataforma no admite registro abierto.
         </p>
 
-        <p className="acceso__maqueta" role="note">
-          <strong>Maqueta.</strong> Todavía no hay autenticación: se comprueba que el usuario
-          exista y esté activo, y se acepta cualquier contraseña. Prueba con{' '}
-          <code>admin</code> o <code>l.moreno</code>.
-        </p>
       </main>
     </div>
   )

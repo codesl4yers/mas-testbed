@@ -157,28 +157,30 @@ publica en **otro dominio** del mismo servidor, así que:
 - la API autoriza ese dominio con `CORS_ORIGINS` (lista separada por comas;
   sin la variable solo acepta `localhost:5173` y `:4173`).
 
-### Acceso y usuarios — MAQUETA
+### Acceso y usuarios
 
-La interfaz arranca en una pantalla de acceso y **no admite registro abierto**:
-el alta la hace un administrador desde su propio módulo, a mano o subiendo un
-CSV. Cada usuario ve su propio historial de conversaciones.
+La interfaz arranca en una pantalla de acceso y **no admite registro abierto**.
+El único usuario de fábrica es **`admin` / `123`** (se crea al arrancar si no
+existe). Los demás los da de alta un administrador desde el módulo *Usuarios*:
 
-Nada de esto tiene lógica todavía. En concreto:
+- **a mano**, con usuario, nombre, correo, rol y contraseña inicial;
+- **en bloque**, descargando la plantilla `.xlsx` que genera el sistema
+  (`GET /usuarios/plantilla`, columnas `usuario · nombre · correo · rol ·
+  clave`), llenándola y subiéndola. El servidor valida cada fila y enseña los
+  avisos antes de confirmar; solo se dan de alta las filas sin problemas.
 
-- **No hay autenticación.** `useSesion` comprueba que el usuario exista en
-  `src/datos/usuarios.ts` y esté activo; acepta cualquier contraseña y no
-  guarda ninguna. La pantalla de acceso lo dice en un aviso visible.
-- **El padrón vive en `localStorage`**, no en una base. Un alta no envía
-  invitación ni crea credenciales.
-- **El CSV sí se lee** en el navegador (`src/lib/padron.ts`) porque sin ver las
-  filas y sus avisos la pantalla no se puede juzgar. El `.xlsx` se reconoce
-  pero no se abre: es un ZIP con XML y su lectura va en el backend.
-- **El historial por usuario** solo se separa en la maqueta remontando el
-  escritorio al cambiar de sesión. El de verdad es el de `session_id` en
-  PostgreSQL, y está sin conectar.
+Cada usuario tiene un `id` (UUID) único y su propio historial de
+conversaciones (`GET/PUT/DELETE /conversaciones`): nadie ve el de otro.
 
-Usuarios de prueba: `admin` (administrador) y `l.moreno`, `j.castillo`
-(analistas). `p.restrepo` está inactivo, para poder ver ese caso.
+- Todo vive en SQLite (`USUARIOS_DB`, por defecto `.datos/usuarios.sqlite3`),
+  aparte del PostgreSQL del historial conversacional. En Docker va en el
+  volumen `usuarios`; sin él, cada despliegue vuelve a dejar solo al admin.
+- Contraseñas con scrypt y sal; el token de sesión (12 h) viaja en
+  `Authorization: Bearer` y en la base solo se guarda su SHA-256.
+  Desactivar una cuenta la saca en su siguiente petición.
+- `/chat` sigue abierto: el evaluador no manda credenciales.
+- En modo demo (`VITE_MODO_DEMO=true`) solo existe `admin` / `123` simulado y
+  el historial no se guarda.
 
 ```bash
 # API sin índice ni encoder (recuperación léxica sobre resultados.jsonl)

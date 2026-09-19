@@ -2315,24 +2315,6 @@
   color: var(--tinta-3);
 }
 
-/* El aviso de maqueta no es decorativo: sin el, una pantalla de acceso que
-   acepta cualquier clave se confunde con una terminada. */
-.acceso__maqueta,
-.usuarios__maqueta {
-  margin-top: var(--esp-3);
-  padding: var(--esp-2) var(--esp-3);
-  border: 1px dashed var(--alerta);
-  border-radius: var(--radio-md);
-  font-size: 0.75rem;
-  line-height: 1.5;
-  color: var(--alerta-tinta);
-}
-
-.acceso__maqueta code {
-  font-family: var(--mono);
-  font-size: 0.6875rem;
-}
-
 /* --- Campos de formulario ------------------------------------------------ */
 
 .campo {
@@ -2502,10 +2484,6 @@
   border: 1px solid var(--borde);
   border-radius: var(--radio-md);
   background: var(--superficie);
-}
-
-.usuarios__restablecer {
-  margin-top: var(--esp-3);
 }
 
 .importar__cabecera {

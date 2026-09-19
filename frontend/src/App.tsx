@@ -9,6 +9,7 @@ import { useConversaciones } from './hooks/useConversaciones'
 import { useMediaQuery } from './hooks/useMediaQuery'
 import { usePreferencias } from './hooks/usePreferencias'
 import { useSesion } from './hooks/useSesion'
+import { configuracion } from './servicios/agente'
 
 /** Dos interfaces, nunca las dos a la vez: conversar y mirar los datos son
  *  dos momentos distintos, y partir la pantalla entre ambos le quitaba aire a
@@ -18,16 +19,20 @@ type Vista = 'chat' | 'tablero'
 /**
  * Sin sesión no hay aplicación: el chat, el historial y el tablero solo
  * existen dentro de `Escritorio`, que se monta con `key={usuario.id}`. Así,
- * cambiar de usuario tira el historial de conversaciones del anterior en vez
- * de arrastrarlo, que es lo que pasaría reutilizando el mismo árbol.
- *
- * MAQUETA: el historial por usuario de verdad vive en el backend, por
- * `session_id`; esto solo evita que la maqueta mezcle conversaciones.
+ * cambiar de usuario tira las conversaciones del anterior de la memoria y
+ * carga las del nuevo desde el servidor, donde cada usuario tiene las suyas.
  */
 export default function App() {
   const { preferencias, actualizar, restablecer } = usePreferencias()
   const sesion = useSesion()
 
+  if (sesion.arranque === 'comprobando') {
+    return (
+      <div className="acceso" role="status">
+        <p className="acceso__pie">Comprobando la sesión…</p>
+      </div>
+    )
+  }
   if (!sesion.usuario) return <Acceso alEntrar={sesion.iniciarSesion} />
 
   return (
@@ -63,7 +68,7 @@ function Escritorio({ sesion, preferencias, actualizar, restablecer }: PropsEscr
     alternarFijada,
     quitarDelTablero,
     anadirAlTablero,
-  } = useConversaciones()
+  } = useConversaciones({ persistir: configuracion().modo === 'real' })
 
   const esEscritorio = useMediaQuery('(min-width: 1180px)')
 
@@ -138,9 +143,9 @@ function Escritorio({ sesion, preferencias, actualizar, restablecer }: PropsEscr
             <PanelUsuarios
               padron={sesion.padron}
               actual={usuario}
-              alAnadir={sesion.anadirUsuarios}
+              alCrear={sesion.crearUsuario}
               alAlternarEstado={sesion.alternarEstado}
-              alRestablecer={sesion.restablecerPadron}
+              alRecargar={sesion.recargarPadron}
               alCerrar={() => setUsuariosAbierto(false)}
             />
           </div>

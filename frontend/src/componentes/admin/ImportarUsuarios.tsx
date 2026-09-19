@@ -1,78 +1,93 @@
 import { useRef, useState } from 'react'
-import {
-  ACEPTA_PADRON,
-  COLUMNAS_ESPERADAS,
-  PLANTILLA_CSV,
-  esArchivoDePadron,
-  esHojaDeCalculo,
-  leerCsv,
-  usuariosDesde,
-} from '../../lib/padron'
-import type { FilaImportada, Usuario } from '../../tipos'
+import { descargarPlantilla, importarUsuarios, type ResultadoImportacion } from '../../servicios/cuentas'
 import { Icono } from '../ui/Icono'
 
 interface Props {
-  /** Usuarios que ya existen, para marcar los repetidos del archivo. */
-  existentes: string[]
-  alImportar: (usuarios: Usuario[]) => void
+  /** Se llama tras dar de alta, para refrescar el padrón. */
+  alImportado: () => Promise<void>
 }
+
+export const COLUMNAS_PLANTILLA = ['usuario', 'nombre', 'correo', 'rol', 'clave'] as const
+const ACEPTA = '.xlsx,.csv'
 
 type Lectura =
   | { tipo: 'vacio' }
-  | { tipo: 'hoja'; nombre: string }
+  | { tipo: 'leyendo'; nombre: string }
   | { tipo: 'error'; nombre: string; motivo: string }
-  | { tipo: 'listo'; nombre: string; filas: FilaImportada[] }
+  | { tipo: 'listo'; archivo: File; resultado: ResultadoImportacion }
+  | { tipo: 'hecho'; creados: number; descartados: number }
 
-export function ImportarUsuarios({ existentes, alImportar }: Props) {
+function mensaje(error: unknown): string {
+  return error instanceof Error ? error.message : 'No fue posible leer el archivo.'
+}
+
+/**
+ * Alta masiva. El archivo se valida en el servidor: primero en simulación,
+ * para enseñar fila a fila qué entra y qué no, y solo al confirmar se da de
+ * alta. La plantilla la genera también el servidor.
+ */
+export function ImportarUsuarios({ alImportado }: Props) {
   const [lectura, setLectura] = useState<Lectura>({ tipo: 'vacio' })
   const [arrastrando, setArrastrando] = useState(false)
+  const [errorPlantilla, setErrorPlantilla] = useState<string | null>(null)
   const selector = useRef<HTMLInputElement>(null)
 
   async function recibir(archivo: File | undefined) {
     if (!archivo) return
-    if (!esArchivoDePadron(archivo.name)) {
+    if (!/\.(xlsx|csv)$/i.test(archivo.name)) {
+      setLectura({ tipo: 'error', nombre: archivo.name, motivo: 'Formato no admitido. Sube la plantilla .xlsx (o un .csv).' })
+      return
+    }
+    setLectura({ tipo: 'leyendo', nombre: archivo.name })
+    try {
+      setLectura({ tipo: 'listo', archivo, resultado: await importarUsuarios(archivo, true) })
+    } catch (error) {
+      setLectura({ tipo: 'error', nombre: archivo.name, motivo: mensaje(error) })
+    }
+  }
+
+  async function confirmar(archivo: File) {
+    try {
+      const resultado = await importarUsuarios(archivo, false)
       setLectura({
-        tipo: 'error',
-        nombre: archivo.name,
-        motivo: `Formato no admitido. Se aceptan ${ACEPTA_PADRON}.`,
+        tipo: 'hecho',
+        creados: resultado.creados.length,
+        descartados: resultado.filas.length - resultado.creados.length,
       })
-      return
+      await alImportado()
+    } catch (error) {
+      setLectura({ tipo: 'error', nombre: archivo.name, motivo: mensaje(error) })
     }
-    // El .xlsx es un ZIP con XML: leerlo pide una dependencia y va con el
-    // resto de la lógica, en el backend. Se reconoce y se dice, sin fingir.
-    if (esHojaDeCalculo(archivo.name)) {
-      setLectura({ tipo: 'hoja', nombre: archivo.name })
-      return
-    }
-    const { filas, error } = leerCsv(await archivo.text(), existentes)
-    setLectura(
-      error
-        ? { tipo: 'error', nombre: archivo.name, motivo: error }
-        : { tipo: 'listo', nombre: archivo.name, filas },
-    )
   }
 
-  function descargarPlantilla() {
-    const url = URL.createObjectURL(new Blob([PLANTILLA_CSV], { type: 'text/csv;charset=utf-8' }))
-    const enlace = document.createElement('a')
-    enlace.href = url
-    enlace.download = 'plantilla-usuarios.csv'
-    enlace.click()
-    URL.revokeObjectURL(url)
+  async function plantilla() {
+    setErrorPlantilla(null)
+    try {
+      await descargarPlantilla()
+    } catch (error) {
+      setErrorPlantilla(mensaje(error))
+    }
   }
 
-  const validas = lectura.tipo === 'listo' ? lectura.filas.filter((f) => f.problemas.length === 0) : []
-  const conProblemas = lectura.tipo === 'listo' ? lectura.filas.length - validas.length : 0
+  const filas = lectura.tipo === 'listo' ? lectura.resultado.filas : []
+  const validas = lectura.tipo === 'listo' ? lectura.resultado.validas : 0
+  const conProblemas = filas.length - validas
 
   return (
     <section className="importar">
       <header className="importar__cabecera">
         <h3 className="importar__titulo">Alta masiva</h3>
-        <button type="button" className="btn btn--peq" onClick={descargarPlantilla}>
+        <button type="button" className="btn btn--peq" onClick={() => void plantilla()}>
           <Icono nombre="documento" tam={14} />
           Descargar plantilla
         </button>
       </header>
+
+      {errorPlantilla && (
+        <p className="importar__aviso importar__aviso--error" role="alert">
+          {errorPlantilla}
+        </p>
+      )}
 
       <div
         className={`importar__zona ${arrastrando ? 'importar__zona--activa' : ''}`}
@@ -93,18 +108,18 @@ export function ImportarUsuarios({ existentes, alImportar }: Props) {
       >
         <Icono nombre="documento" tam={22} />
         <p className="importar__instruccion">
-          Arrastra un CSV o un Excel, o{' '}
+          Descarga la plantilla, llénala y arrástrala aquí, o{' '}
           <button type="button" className="enlace" onClick={() => selector.current?.click()}>
             elige un archivo
           </button>
           .
         </p>
-        <p className="importar__columnas mono">{COLUMNAS_ESPERADAS.join(' · ')}</p>
+        <p className="importar__columnas mono">{COLUMNAS_PLANTILLA.join(' · ')}</p>
         <input
           ref={selector}
           type="file"
           className="solo-lectores"
-          accept={ACEPTA_PADRON}
+          accept={ACEPTA}
           tabIndex={-1}
           onChange={(e) => {
             void recibir(e.target.files?.[0])
@@ -113,24 +128,30 @@ export function ImportarUsuarios({ existentes, alImportar }: Props) {
         />
       </div>
 
+      {lectura.tipo === 'leyendo' && (
+        <p className="importar__aviso importar__aviso--pendiente" role="status">
+          <strong>{lectura.nombre}</strong> · Validando en el servidor…
+        </p>
+      )}
+
       {lectura.tipo === 'error' && (
         <p className="importar__aviso importar__aviso--error" role="alert">
           <strong>{lectura.nombre}</strong> · {lectura.motivo}
         </p>
       )}
 
-      {lectura.tipo === 'hoja' && (
-        <p className="importar__aviso importar__aviso--pendiente" role="status">
-          <strong>{lectura.nombre}</strong> · Reconocido. La lectura de Excel se hace en el
-          servidor y está pendiente; por ahora solo el CSV se previsualiza aquí.
+      {lectura.tipo === 'hecho' && (
+        <p className="importar__aviso" role="status">
+          {lectura.creados} {lectura.creados === 1 ? 'usuario dado de alta' : 'usuarios dados de alta'}
+          {lectura.descartados > 0 && ` · ${lectura.descartados} filas descartadas por avisos`}.
         </p>
       )}
 
       {lectura.tipo === 'listo' && (
         <>
           <p className="importar__aviso" role="status">
-            <strong>{lectura.nombre}</strong> · {validas.length}{' '}
-            {validas.length === 1 ? 'fila lista' : 'filas listas'}
+            <strong>{lectura.archivo.name}</strong> · {validas}{' '}
+            {validas === 1 ? 'fila lista' : 'filas listas'}
             {conProblemas > 0 && ` · ${conProblemas} con avisos, que no se darán de alta`}
           </p>
 
@@ -149,7 +170,7 @@ export function ImportarUsuarios({ existentes, alImportar }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {lectura.filas.map((fila) => (
+                {filas.map((fila) => (
                   <tr
                     key={fila.linea}
                     className={fila.problemas.length > 0 ? 'tabla__fila--aviso' : undefined}
@@ -172,13 +193,10 @@ export function ImportarUsuarios({ existentes, alImportar }: Props) {
             <button
               type="button"
               className="btn btn--principal"
-              disabled={validas.length === 0}
-              onClick={() => {
-                alImportar(usuariosDesde(lectura.filas))
-                setLectura({ tipo: 'vacio' })
-              }}
+              disabled={validas === 0}
+              onClick={() => void confirmar(lectura.archivo)}
             >
-              Dar de alta {validas.length} {validas.length === 1 ? 'usuario' : 'usuarios'}
+              Dar de alta {validas} {validas === 1 ? 'usuario' : 'usuarios'}
             </button>
             <button type="button" className="btn" onClick={() => setLectura({ tipo: 'vacio' })}>
               Descartar
