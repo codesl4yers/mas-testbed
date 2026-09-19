@@ -43,40 +43,42 @@ export function Metadata({ metadata }: Props) {
       </button>
 
       {abierto && (
-        <table className="metadata__tabla">
-          <caption className="solo-lectores">
-            Consumo de tokens por agente para esta respuesta
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Agente</th>
-              <th scope="col">Modelo</th>
-              <th scope="col">Entrada</th>
-              <th scope="col">Salida</th>
-              <th scope="col">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {metadata.tokens_por_agente.map((fila) => (
-              <tr key={fila.agente}>
-                <th scope="row">{fila.agente}</th>
-                <td className="mono">{fila.modelo}</td>
-                <td className="mono">{numero(fila.input)}</td>
-                <td className="mono">{numero(fila.output)}</td>
-                <td className="mono">{numero(fila.total)}</td>
+        <div className="metadata__tablaEnvoltorio">
+          <table className="metadata__tabla">
+            <caption className="solo-lectores">
+              Consumo de tokens por agente para esta respuesta
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Agente</th>
+                <th scope="col">Modelo</th>
+                <th scope="col">Entrada</th>
+                <th scope="col">Salida</th>
+                <th scope="col">Total</th>
               </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">Solución</th>
-              <td />
-              <td className="mono">{numero(metadata.tokens.input)}</td>
-              <td className="mono">{numero(metadata.tokens.output)}</td>
-              <td className="mono">{numero(metadata.tokens.total)}</td>
-            </tr>
-          </tfoot>
-        </table>
+            </thead>
+            <tbody>
+              {metadata.tokens_por_agente.map((fila) => (
+                <tr key={fila.agente}>
+                  <th scope="row">{fila.agente}</th>
+                  <td className="mono">{fila.modelo}</td>
+                  <td className="mono">{numero(fila.input)}</td>
+                  <td className="mono">{numero(fila.output)}</td>
+                  <td className="mono">{numero(fila.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Solución</th>
+                <td />
+                <td className="mono">{numero(metadata.tokens.input)}</td>
+                <td className="mono">{numero(metadata.tokens.output)}</td>
+                <td className="mono">{numero(metadata.tokens.total)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       )}
       {abierto && metadata.trace_id && (
         <p className="metadata__traza mono">

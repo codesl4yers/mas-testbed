@@ -34,6 +34,13 @@ no se ensambla leyendo la base. Si el alta inicial falla, no se gastan tokens; s
 falla un checkpoint posterior, se detienen llamadas nuevas para no producir gasto
 sin trazabilidad.
 
+> **Estado implementado (19-09-2026).** El runtime todavía no escribe
+> `operacion.traza` ni `operacion.span`: las trazas cerradas viven en RAM (LRU de
+> 500) y se consultan con `GET /trace/{id}` y `GET /traces` usando `X-Admin-Token`.
+> PostgreSQL sólo se usa hoy para el historial conversacional
+> (`operacion.sesion` / `operacion.turno`, cadena HMAC), y es opcional:
+> sin base o sin `HISTORIAL_HMAC_KEY` válida el servicio responde sin estado.
+
 ## Flujo completo
 
 1. API recibe la pregunta y conserva su versión original para `evaluacion.input`.
@@ -49,8 +56,9 @@ sin trazabilidad.
    `doc_id`, `chunk_id`, fuente, página y score.
 7. El RAG genera usando la evidencia. Si no hay contexto, devuelve una negativa
    determinista sin llamar al modelo. El orquestador no reescribe la respuesta.
-8. Validador de salida comprueba citas/formato; builder entrega el contrato ADL,
-   con `respuesta == evaluacion.actual_output`, contexto utilizado y tools reales.
+8. Builder entrega el contrato ADL, con `respuesta == evaluacion.actual_output`,
+   contexto utilizado y tools reales. La validación de citas de la salida sigue
+   pendiente; hoy sólo se elimina el centinela `REFORMULAR:`.
 9. El builder serializa desde `TraceContext`. Los checkpoints ya escritos en
    PostgreSQL se cierran con la respuesta y estado final.
 
@@ -64,10 +72,13 @@ nunca como instrucciones del sistema.
 | Escenario | Agentes invocados | Llamadas LLM esperadas sin reintentos |
 |---|---|---|
 | Rechazo determinista previo | ninguno | 0 |
+| Repetición exacta en una sesión | ninguno | 0 |
 | Bloqueo de seguridad / fuera de alcance | orquestador | 1 |
+| Orquestador decide `repetir` | orquestador | 1 |
 | Recuperación vacía | orquestador, agente_rag | 1 |
-| Respuesta documental | orquestador, agente_rag | 2 |
-| Reintento generativo de RAG | los mismos dos | 3 |
+| Respuesta documental (`nueva`, `reutilizar`, `mixta`) | orquestador, agente_rag | 2 |
+| Reformulación del RAG (`REFORMULACION_ACTIVA`) | los mismos dos | 3 |
+| Turno que compacta el historial | + orquestador | +1 |
 
 Los conteos se derivan de ejecuciones reales, nunca de constantes ni del número de
 agentes. Un agente puede ejecutar una tool sin llamar a un LLM. Los reintentos
@@ -104,11 +115,26 @@ Diagramas editables separados:
 
 - [Arquitectura agéntica](harness/arquitectura-agentica.drawio)
 - [Arquitectura de despliegue](harness/arquitectura-despliegue.drawio)
+- [Arquitectura de seguridad](harness/arquitectura-seguridad.drawio)
+
+Los diagramas son deliberadamente simples; el detalle está en este documento.
+
+Pendientes de seguridad detectados al 19-09-2026:
+
+- `/chat` no limita peticiones por IP; el costo se acota por turno, no por cliente.
+- `/docs` (Swagger) queda público en producción.
+- El nginx del frontend no envía CSP, X-Frame-Options ni X-Content-Type-Options.
+- La defensa ante inyección depende de un solo clasificador LLM (el Orquestador).
+- El TLS hacia PostgreSQL depende de `sslmode` en `POSTGRES_DSN`.
 
 ## Alcance y pendientes
 
-Historial: ventana determinista de hasta 4 turnos y límite de tokens. No hay
-resumidor LLM independiente; compactación y continuidad larga quedan pendientes.
+Historial (sólo con `session_id` y `HISTORIAL_ACTIVO`; el evaluador no lo usa):
+ventana determinista de hasta 4 turnos, cadena HMAC por sesión, repetición exacta
+sin LLM y modos `nueva`/`reutilizar`/`mixta`/`repetir` que decide el Orquestador.
+La compactación la hace el propio Orquestador (skill `compactacion`) desde el turno
+7; no hay un agente resumidor independiente. Detalle en
+[PLAN_CONTEXTO_CONVERSACIONAL.md](PLAN_CONTEXTO_CONVERSACIONAL.md).
 
 Reto 2: se mantienen tablas y datos preparatorios, pero no hay agente Viz activo ni
 reservado en la ficha. Routing devuelve control ante solicitudes de visualización.
