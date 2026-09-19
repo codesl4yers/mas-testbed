@@ -22,7 +22,7 @@ services:
         # Lo resuelve el navegador del usuario, no el contenedor: URL pública de la API.
         VITE_ENDPOINT_AGENTE: ${VITE_ENDPOINT_AGENTE:-http://localhost:8000}
     ports:
-      - "8080:80"
+      - "8080:3000"
     depends_on:
       - agent-api
     restart: unless-stopped

@@ -26,10 +26,10 @@ COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 # Único puerto HTTP expuesto por el contenedor (Sección A.4).
-EXPOSE 80
+EXPOSE 3000
 
 # Healthcheck simple para que Coolify sepa que el contenedor está vivo.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget --quiet --tries=1 --spider http://127.0.0.1/ || exit 1
+  CMD wget --quiet --tries=1 --spider http://127.0.0.1:3000/ || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]

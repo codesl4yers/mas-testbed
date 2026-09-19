@@ -11,7 +11,7 @@ la Etapa 1.
 | Componente | Estado y ubicación |
 |---|---|
 | API del agente | FastAPI en `app/`; `GET /health`, `GET /agent-card`, `POST /chat` y `POST /adjuntos` |
-| Frontend | React/Vite en `frontend/`; imagen estática Nginx en el puerto interno 80 |
+| Frontend | React/Vite en `frontend/`; imagen estática Nginx en el puerto interno 3000 |
 | Arquitectura | Orquestador de seguridad/enrutamiento + subagente RAG, ambos con Meta Llama 3.3 70B Instruct |
 | Recuperación | 134.317 vectores Granite de 768 dimensiones en un volumen externo montado en `/datos` |
 | Adjuntos | PDF, DOCX, PPTX e imágenes; texto nativo primero y OCR `spa+eng+por` como último recurso |

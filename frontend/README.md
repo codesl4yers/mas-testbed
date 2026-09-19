@@ -141,7 +141,7 @@ La API y la interfaz son dos recursos de Coolify con subdominios distintos
 (`agent.` para la API; `frontagent.` o `dashboard.` para la interfaz). Como el
 navegador los trata como orígenes diferentes:
 
-1. **Interfaz** (este directorio, `Port` = 80): declarar
+1. **Interfaz** (este directorio, `Port` = 3000): declarar
    `VITE_ENDPOINT_AGENTE=https://agent.<nombre_equipo>.codefest2026.augusta.avaldigitallabs.com`
    marcada como **Buildtime**. El `Dockerfile` la recibe como build-arg y falla
    si falta.
