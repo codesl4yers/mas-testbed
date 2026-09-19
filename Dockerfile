@@ -32,7 +32,7 @@ EXPOSE 8000
 USER appuser
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)" || exit 1
+  CMD python -c "import sys, urllib.request, urllib.error; url='http://127.0.0.1:8000/health'; exec('try:\n response = urllib.request.urlopen(url, timeout=4)\n print(response.read().decode())\nexcept urllib.error.HTTPError as error:\n print(error.read().decode(), file=sys.stderr)\n raise')" || exit 1
 
 CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
 
@@ -52,4 +52,3 @@ COPY --from=model-bundle --chown=appuser:appuser /opt/models/encoder /opt/models
 ENV ENCODER_PATH=/opt/models/encoder \
     HF_HUB_OFFLINE=1 \
     TRANSFORMERS_OFFLINE=1
-

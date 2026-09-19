@@ -65,6 +65,7 @@ async def lifespan(app: FastAPI):
         app.state.startup_error = None
     except Exception as error:  # health explica el fallo sin anunciar readiness
         app.state.startup_error = f"{type(error).__name__}: {error}"
+        log.exception("fallo durante la inicializacion del servicio")
     yield
     await store.cerrar()
 
