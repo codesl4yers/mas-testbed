@@ -2423,11 +2423,22 @@
   padding: var(--esp-4);
 }
 
+/* Dentro del modal el velo tapa toda la pantalla (también la barra) y queda
+   debajo de la caja: con su z-index de panel lateral la cubría, la dejaba
+   oscurecida y cualquier clic sobre ella cerraba el modal. */
+.modal > .velo {
+  inset: 0;
+  z-index: 0;
+}
+
 .modal__caja {
   position: relative;
+  z-index: 1;
   width: min(64rem, 100%);
   max-height: min(46rem, 90dvh);
   overflow-y: auto;
+  /* Las tablas se desplazan dentro de su marco; la caja solo en vertical. */
+  overflow-x: hidden;
   border: 1px solid var(--borde);
   border-radius: var(--radio-lg);
   background: var(--plano);
