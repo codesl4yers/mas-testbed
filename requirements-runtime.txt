@@ -9,6 +9,19 @@ torch>=2.6,<3
 sentence-transformers>=5.0,<6
 faiss-cpu>=1.8,<2
 numpy>=1.26,<3
+# Adjuntos de la conversacion: lectura de pdf/docx/pptx/imagen y OCR.
+# pdfplumber y Pillow ya los usaba la extraccion de Etapa 1; python-docx y
+# python-pptx son nuevos porque el corpus no traia ninguno de esos formatos.
+# pytesseract es un envoltorio: el binario Tesseract lo instala el Dockerfile.
+python-multipart>=0.0.9,<1   # multipart/form-data de POST /adjuntos
+pdfplumber>=0.11,<0.12
+Pillow>=12.3,<13
+pillow-avif-plugin>=1.4
+pytesseract>=0.3.10,<0.4
+python-docx>=1.1,<2
+python-pptx>=1.0,<2
+langdetect>=1.0.9,<2         # lo pide extractores/comun.py al construir el Documento
+
 # Historial conversacional en PostgreSQL (docs/diseño_final/PLAN_CONTEXTO_CONVERSACIONAL.md §12).
 psycopg[binary,pool]>=3.2,<4
 

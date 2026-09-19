@@ -4,6 +4,7 @@ import { descripcionCita, segmentarCitas } from '../../lib/citas'
 import { MAPA_CONJUNTOS } from '../../datos/conjuntos'
 import type { Mensaje } from '../../tipos'
 import { Icono } from '../ui/Icono'
+import { AdjuntosDelMensaje } from './Adjuntos'
 import { Fuentes, type PeticionResaltado } from './Fuentes'
 import { Metadata } from './Metadata'
 
@@ -34,6 +35,10 @@ export function Burbuja({ mensaje, alVerEnTablero }: Props) {
             {hora(mensaje.creadoEn)}
           </time>
         </header>
+
+        {mensaje.adjuntos && mensaje.adjuntos.length > 0 && (
+          <AdjuntosDelMensaje adjuntos={mensaje.adjuntos} />
+        )}
 
         <div className={`mensaje__texto ${mensaje.fallido ? 'mensaje__texto--error' : ''}`}>
           {mensaje.texto.split('\n\n').map((parrafo, indice) => (

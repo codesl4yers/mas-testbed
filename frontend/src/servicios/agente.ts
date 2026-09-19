@@ -1,4 +1,4 @@
-import type { EstadoAgente, Mensaje } from '../tipos'
+import type { Adjunto, EstadoAgente, Mensaje } from '../tipos'
 import {
   ConsultaCancelada,
   esperar,
@@ -9,7 +9,9 @@ import {
 } from './comun'
 import {
   HERRAMIENTA_RECUPERACION,
+  adjuntoDesde,
   detalleDeError,
+  esRespuestaAdjunto,
   esRespuestaChat,
   mensajeDesde,
   type PeticionChat,
@@ -158,6 +160,99 @@ export async function enviarChat(
   return cuerpo
 }
 
+/* --- Adjuntos -------------------------------------------------------------- */
+
+/** Lo que el backend acepta; se refleja en el `accept` del selector de archivos. */
+export const EXTENSIONES_ADJUNTO = [
+  '.pdf',
+  '.docx',
+  '.pptx',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.tif',
+  '.tiff',
+  '.bmp',
+  '.webp',
+  '.avif',
+  '.gif',
+] as const
+
+export const ACEPTA_ADJUNTO = EXTENSIONES_ADJUNTO.join(',')
+
+/** Tope del backend (MAX_ADJUNTO_BYTES). Se comprueba aquí para no subir 200 MB
+ *  y enterarse al final; el backend lo vuelve a comprobar de todos modos. */
+export const MAX_ADJUNTO_BYTES = 15 * 1024 * 1024
+
+export function esAdjuntoAdmitido(nombre: string): boolean {
+  const punto = nombre.lastIndexOf('.')
+  if (punto < 0) return false
+  return (EXTENSIONES_ADJUNTO as readonly string[]).includes(nombre.slice(punto).toLowerCase())
+}
+
+/**
+ * `POST /adjuntos`: sube el archivo y devuelve su ficha ya extraída.
+ *
+ * Un archivo sin texto legible no es un error: vuelve con `via: 'vacia'` y el
+ * motivo en `errores`, para que el usuario lo vea antes de preguntar y no
+ * después, en una respuesta que no puede sostener nada.
+ */
+export async function subirAdjunto(
+  archivo: File,
+  senal?: AbortSignal,
+  config: Configuracion = configuracion(),
+): Promise<Adjunto> {
+  if (config.modo === 'demo') return simularSubida(archivo)
+  const endpoint = exigirEndpoint(config)
+
+  const cuerpo = new FormData()
+  cuerpo.append('archivo', archivo, archivo.name)
+
+  // Sin `Content-Type`: el navegador tiene que poner el boundary del multipart.
+  const respuesta = await pedir(`${endpoint}/adjuntos`, { method: 'POST', body: cuerpo }, senal)
+  const json = await leerJson(respuesta)
+  if (!respuesta.ok) {
+    throw new ErrorAgente(
+      mensajeDeSubida(respuesta.status, detalleDeError(json)),
+      'http',
+      respuesta.status,
+    )
+  }
+  if (!esRespuestaAdjunto(json)) {
+    throw new ErrorAgente('La respuesta de la subida no tiene el formato esperado.', 'contrato')
+  }
+  return adjuntoDesde(json)
+}
+
+function mensajeDeSubida(estado: number, detalle: string | undefined): string {
+  switch (estado) {
+    case 413:
+      return 'El archivo es demasiado grande. El máximo son 15 MB.'
+    case 415:
+      return `Ese formato no se puede leer${detalle ? `: ${detalle}` : '.'}`
+    case 400:
+      return 'El archivo está vacío.'
+    default:
+      return mensajePorEstado(estado, detalle)
+  }
+}
+
+/** Modo demo: no hay backend, pero la interfaz tiene que poder probarse. */
+async function simularSubida(archivo: File): Promise<Adjunto> {
+  const esImagen = archivo.type.startsWith('image/')
+  return {
+    adjunto_id: uuid(),
+    nombre: archivo.name,
+    formato: esImagen ? 'imagen' : (archivo.name.split('.').pop() ?? 'pdf').toLowerCase(),
+    via: esImagen ? 'ocr' : 'nativa',
+    paginas: esImagen ? null : 3,
+    caracteres: 1240,
+    confianza_ocr: esImagen ? 87.5 : null,
+    truncado: false,
+    errores: [],
+  }
+}
+
 /* --- Estado de la conexión (barra superior) ------------------------------ */
 
 export type EstadoConexion =
@@ -205,7 +300,7 @@ async function consultarAgente(
   pregunta: string,
   opciones: OpcionesConsulta,
 ): Promise<Mensaje> {
-  const { senal, alCambiarEstado, sesion, hashPrevio, animar = true } = opciones
+  const { senal, alCambiarEstado, sesion, hashPrevio, animar = true, adjuntos } = opciones
 
   // El endpoint responde de una vez: los estados previos acompañan la espera.
   alCambiarEstado(
@@ -235,6 +330,9 @@ async function consultarAgente(
         session_id: sesion ?? null,
         // Solo si el backend ya devolvió uno: sin historial, el campo no existe.
         ...(hashPrevio ? { hash_turno_previo: hashPrevio } : {}),
+        // Se omite cuando no hay ninguno: un turno sin adjuntos manda
+        // exactamente el mismo cuerpo que antes de que esto existiera.
+        ...(adjuntos?.length ? { adjuntos } : {}),
       },
       senal,
     )

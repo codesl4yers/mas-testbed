@@ -1,4 +1,12 @@
-import type { Fenomeno, Fragmento, Mensaje, MetadataRespuesta, SesionRespuesta } from '../tipos'
+import type {
+  Adjunto,
+  Fenomeno,
+  Fragmento,
+  Mensaje,
+  MetadataRespuesta,
+  SesionRespuesta,
+  ViaAdjunto,
+} from '../tipos'
 
 /* ==========================================================================
    Contrato HTTP con la API del agente (app/contracts.py en el backend).
@@ -19,6 +27,50 @@ export interface PeticionChat {
    * funcionando contra un backend que todavía no conoce el campo.
    */
   hash_turno_previo?: string
+  /** Identificadores devueltos por `POST /adjuntos`; nunca el archivo. */
+  adjuntos?: string[]
+}
+
+/** Respuesta de `POST /adjuntos`: el archivo ya leído, sin su texto. */
+export interface RespuestaAdjunto {
+  adjunto_id: string
+  nombre: string
+  formato: string
+  via: string
+  paginas: number | null
+  caracteres: number
+  confianza_ocr: number | null
+  truncado: boolean
+  errores: string[]
+}
+
+const VIAS: ViaAdjunto[] = ['nativa', 'ocr', 'mixta', 'vacia']
+
+/** Verificación mínima de forma de `POST /adjuntos`. */
+export function esRespuestaAdjunto(valor: unknown): valor is RespuestaAdjunto {
+  if (!esObjeto(valor)) return false
+  return (
+    typeof valor.adjunto_id === 'string' &&
+    typeof valor.nombre === 'string' &&
+    typeof valor.via === 'string' &&
+    typeof valor.caracteres === 'number'
+  )
+}
+
+/** Normaliza la subida. Una `via` que no reconozcamos se trata como sin texto:
+ *  es más seguro que el usuario crea que no se leyó nada a que crea lo contrario. */
+export function adjuntoDesde(cuerpo: RespuestaAdjunto): Adjunto {
+  return {
+    adjunto_id: cuerpo.adjunto_id,
+    nombre: cuerpo.nombre,
+    formato: cuerpo.formato,
+    via: VIAS.find((v) => v === cuerpo.via) ?? 'vacia',
+    paginas: cuerpo.paginas,
+    caracteres: cuerpo.caracteres,
+    confianza_ocr: cuerpo.confianza_ocr,
+    truncado: Boolean(cuerpo.truncado),
+    errores: Array.isArray(cuerpo.errores) ? cuerpo.errores : [],
+  }
 }
 
 export interface HerramientaLlamada {

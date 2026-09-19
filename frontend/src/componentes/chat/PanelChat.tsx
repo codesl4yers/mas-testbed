@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { SUGERENCIAS } from '../../datos/agente'
-import type { Conversacion, EstadoAgente as Estado } from '../../tipos'
+import type { Adjunto, Conversacion, EstadoAgente as Estado } from '../../tipos'
 import { Icono } from '../ui/Icono'
 import { Burbuja } from './Burbuja'
 import { EstadoAgente } from './EstadoAgente'
@@ -17,7 +17,7 @@ const ANUNCIO: Record<Estado['fase'], string> = {
 interface Props {
   conversacion: Conversacion
   estado: Estado
-  alEnviar: (texto: string) => void
+  alEnviar: (texto: string, adjuntos?: Adjunto[]) => void
   alCancelar: () => void
   alVerEnTablero: (conjuntoId: string) => void
 }

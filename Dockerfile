@@ -10,6 +10,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Tesseract es un binario del sistema, no un paquete de Python: sin el, una
+# captura de pantalla se sube y sale vacia. Los tres idiomas son los que fija
+# auxiliar/extractores/ocr.py (spa+eng+por); instalar menos rompe el
+# reconocimiento en silencio, sin error visible en ningun sitio.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng tesseract-ocr-por \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN python -m pip install --upgrade pip \
     && python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
 
@@ -18,6 +27,10 @@ RUN python -m pip install -r requirements-runtime.txt
 
 COPY app ./app
 COPY auxiliar ./auxiliar
+# Modulos de raiz que los extractores de Etapa 1 importan por nombre suelto
+# (`from contrato import ...` resuelve dentro de auxiliar/, pero encoder.py y
+# el segmentador tiran de `fragmentador`, que vive en la raiz del repo).
+COPY fragmentador.py ./
 
 RUN useradd --create-home --uid 10001 appuser \
     && mkdir -p /datos /cache/huggingface \
