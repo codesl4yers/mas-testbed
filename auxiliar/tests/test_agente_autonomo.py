@@ -448,3 +448,13 @@ def test_un_adjunto_sin_texto_no_cuenta_como_evidencia(settings):
 
     # Sin texto que leer, responder sin evidencia sigue obligando a buscar.
     assert recuperacion.consultas == ["¿Qué dice este archivo?"]
+
+
+def test_con_un_adjunto_si_busco_y_no_numera_la_evidencia_usa_lo_encontrado(settings):
+    svc, _, recuperacion = servicio(settings, [buscar(INTERPRETADA), responder()])
+
+    respuesta = preguntar_con(svc, con_captura(svc), texto="Compara esta captura con el corpus")
+
+    assert recuperacion.consultas == [INTERPRETADA]
+    contexto = respuesta.evaluacion.retrieval_context
+    assert [c for c in contexto if not c.startswith("[adjunto")] == [f.texto for f in BUENOS]

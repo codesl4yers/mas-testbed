@@ -299,15 +299,16 @@ def seleccionar_evidencia(
     el ruido es justo para lo que se le pregunta. Los reutilizados del historial
     entran antes que el resto, como en el modo mixto.
 
-    Con un adjunto con texto, no elegir nada es una decisión: la respuesta sale
-    del archivo. Rellenar por score colaría fragmentos del corpus sin relación,
-    que además aparecerían como fuentes.
+    Con un adjunto con texto y sin haber buscado, no elegir nada es una
+    decisión: la respuesta sale del archivo. Rellenar por score colaría
+    fragmentos del corpus sin relación, que además aparecerían como fuentes.
+    Si buscó, quería el corpus, y se rellena como siempre.
     """
     vista = estado.a_la_vista()
     candidatos: list[FragmentoRecuperado]
     if elegidos:
         candidatos = [vista[i - 1] for i in elegidos]
-    elif estado.adjuntos_con_texto:
+    elif estado.adjuntos_con_texto and not estado.ejecutadas:
         candidatos = []
     else:
         ids_reutilizados = {f.chunk_id for f in reutilizados}
