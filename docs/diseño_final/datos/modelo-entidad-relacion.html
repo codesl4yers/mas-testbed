@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Modelo entidad-relación — Capa de datos</title>
+<style>
+:root{
+  --bg:#f7f6f3; --panel:#fff; --ink:#1c1b19; --muted:#6b6862; --line:#ddd9d2;
+  --accent:#41618f; --accent-soft:#e8eef7; --bad:#8f4141; --bad-soft:#f7e8e8;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#16181c; --panel:#1e2126; --ink:#e6e4e0; --muted:#9a968e; --line:#2f343b;
+    --accent:#8fb0e0; --accent-soft:#1f2a3a; --bad:#e09a9a; --bad-soft:#2f1e1e;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#16181c; --panel:#1e2126; --ink:#e6e4e0; --muted:#9a968e; --line:#2f343b;
+  --accent:#8fb0e0; --accent-soft:#1f2a3a; --bad:#e09a9a; --bad-soft:#2f1e1e;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:28px 24px 18px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:22px;font-weight:650;letter-spacing:-.01em}
+.sub{margin:6px 0 0;color:var(--muted);font-size:13.5px}
+.meta{margin:14px 0 0;display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:999px;
+  padding:3px 11px;font-size:12px;color:var(--muted)}
+.chip b{color:var(--ink);font-weight:600}
+nav{position:sticky;top:0;z-index:10;background:var(--bg);
+  border-bottom:1px solid var(--line);padding:0 24px;display:flex;gap:2px;
+  overflow-x:auto;align-items:center}
+nav button{background:none;border:0;border-bottom:2px solid transparent;
+  padding:12px 14px;font:inherit;font-size:13.5px;color:var(--muted);
+  cursor:pointer;white-space:nowrap}
+nav button:hover{color:var(--ink)}
+nav button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+.spacer{flex:1}
+.tool{background:var(--panel);border:1px solid var(--line);color:var(--muted);
+  border-radius:6px;width:30px;height:28px;font:inherit;cursor:pointer;line-height:1}
+.tool:hover{color:var(--ink);border-color:var(--accent)}
+main{padding:22px 24px 60px;max-width:1500px;margin:0 auto}
+section[hidden]{display:none!important}
+.note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);
+  border-radius:6px;padding:12px 15px;margin:0 0 18px;font-size:13.5px;color:var(--muted)}
+.note strong{color:var(--ink)}
+.note code{background:var(--accent-soft);color:var(--ink);padding:1px 5px;
+  border-radius:4px;font-size:12.5px;font-family:ui-monospace,Consolas,monospace}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+  overflow:auto;padding:18px;min-height:220px}
+.mermaid{transform-origin:0 0;transition:transform .12s ease}
+.mermaid svg{max-width:none!important;height:auto}
+.zoom{display:flex;gap:6px;align-items:center;margin:0 0 10px;font-size:12.5px;color:var(--muted)}
+.fail{display:none;background:var(--bad-soft);border:1px solid var(--bad);color:var(--ink);
+  border-radius:8px;padding:16px 18px;margin:0 0 18px;font-size:13.5px}
+.fail code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+footer{padding:22px 24px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px}
+footer code{font-family:ui-monospace,Consolas,monospace}
+@media print{
+  nav,.zoom,.tool{display:none!important}
+  section[hidden]{display:block!important}
+  .stage{border:0;padding:0;overflow:visible}
+  body{background:#fff}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Modelo entidad-relación — Capa de datos</h1>
+  <p class="sub">CODEFEST Ad&nbsp;Astra 2026 · Etapa 2, Reto Presencial · diseño aprobado, sin implementar</p>
+  <div class="meta">
+    <span class="chip"><b>16</b> tablas</span>
+    <span class="chip"><b>5</b> vistas materializadas</span>
+    <span class="chip"><b>3</b> esquemas</span>
+    <span class="chip"><b>6</b> dominios de lista cerrada</span>
+    <span class="chip">PostgreSQL</span>
+  </div>
+</header>
+<nav id="tabs">
+  <button data-t="mapa" aria-selected="true">Mapa general</button>
+  <button data-t="conocimiento" aria-selected="false">conocimiento</button>
+  <button data-t="operacion" aria-selected="false">operacion</button>
+  <button data-t="analitica" aria-selected="false">analitica</button>
+  <span class="spacer"></span>
+  <button class="tool" id="theme" title="Claro / oscuro">&#9686;</button>
+</nav>
+<main>
+<div class="fail" id="fail">
+  <strong>No se pudo cargar Mermaid desde el CDN.</strong><br>
+  Esta página necesita conexión para dibujar los diagramas. Sin ella, el modelo completo
+  &mdash;con DDL y diccionario de datos&mdash; está en <code>modelo-entidad-relacion.md</code>,
+  que GitHub renderiza sin depender de nada.
+</div>
+<section id="mapa">
+  <p class="note">Los tres esquemas y las tres costuras que los unen. No están separados por orden, sino <strong>por permisos</strong>: el rol <code>agente</code> lee <code>conocimiento</code> y <code>analitica</code>, escribe en <code>operacion</code>, y nada más.</p>
+  <div class="zoom">
+    <button class="tool" data-z="-">&minus;</button>
+    <button class="tool" data-z="+">+</button>
+    <button class="tool" data-z="0" title="Tamaño original">&#8635;</button>
+    <span data-zl>100&nbsp;%</span>
+  </div>
+  <div class="stage"><pre class="mermaid">
+flowchart LR
+    subgraph con["conocimiento · sólo lectura"]
+        direction TB
+        doc["documento"]
+        fra["fragmento"]
+        ent["entidad"]
+        rel["relacion"]
+        men["mencion"]
+        evi["evidencia"]
+        car["carga"]
+        doc --> fra
+        ent --> men
+        fra --> men
+        ent --> rel
+        rel --> evi
+        fra --> evi
+    end
+
+    subgraph ope["operacion · lectura y escritura"]
+        direction TB
+        ses["sesion"]
+        tur["turno"]
+        trz["traza"]
+        spa["span"]
+        tar["tarifa"]
+        cae["cache_embedding"]
+        car2["cache_respuesta"]
+        ses --> tur
+        tur --> trz
+        trz --> spa
+        tar --> spa
+    end
+
+    subgraph ana["analitica · sólo lectura"]
+        direction TB
+        cmp["componente"]
+        sol["solicitud_visualizacion"]
+        vis["5 vistas materializadas"]
+        cmp --> sol
+    end
+
+    fra -.->|"chunk_ids"| trz
+    trz -.-> sol
+    con -.->|"REFRESH"| vis
+
+    classDef ro fill:#e8eef7,stroke:#41618f
+    classDef rw fill:#f4f1e8,stroke:#8f7a41
+    class doc,fra,ent,rel,men,evi,car,cmp,sol,vis ro
+    class ses,tur,trz,spa,tar,cae,car2 rw
+</pre></div>
+</section>
+<section id="conocimiento" hidden>
+  <p class="note">Lo que produjo la Etapa 1. <strong>Sólo lectura en runtime.</strong> La columna crítica es <code>fila_faiss</code>: FAISS no devuelve textos sino números de fila, y es lo que los convierte en texto trazable. Las cuatro tablas del grafo se mantienen pero <strong>no se pueblan</strong> &mdash; el equipo pospuso el grafo tras medirlo.</p>
+  <div class="zoom">
+    <button class="tool" data-z="-">&minus;</button>
+    <button class="tool" data-z="+">+</button>
+    <button class="tool" data-z="0" title="Tamaño original">&#8635;</button>
+    <span data-zl>100&nbsp;%</span>
+  </div>
+  <div class="stage"><pre class="mermaid">
+erDiagram
+    DOCUMENTO ||--|{ FRAGMENTO : "se parte en"
+    FRAGMENTO ||--o{ MENCION : "en el aparece"
+    ENTIDAD   ||--o{ MENCION : "es mencionada en"
+    ENTIDAD   ||--o{ RELACION : "participa como sujeto u objeto"
+    RELACION  ||--|{ EVIDENCIA : "esta respaldada por"
+    FRAGMENTO ||--o{ EVIDENCIA : "respalda"
+
+    DOCUMENTO {
+        text doc_id PK "F1-CSET-034"
+        text fuente "nombre exacto del archivo"
+        text ruta_relativa "clave de emparejamiento con ADL"
+        d_formato formato "lista cerrada"
+        d_fenomeno fenomeno "1 2 o 3"
+        text observatorio "CSET SIPRI MAPP AIINDEX..."
+        d_idioma idioma "heredado por sus fragmentos"
+        int n_fragmentos "denormalizado - evita un count"
+        text titulo "RETO 2 · de extraidos"
+        text url "RETO 2 · de extraidos"
+        text_array autores "RETO 2 · de extraidos"
+        date fecha_publicacion "RETO 2 · normalizada ISO 8601"
+        d_precision_fecha fecha_precision "dia mes o anio"
+        numeric_array bbox "RETO 2 · oeste sur este norte"
+        smallint zoom "RETO 2 · nivel de tile PBF"
+        jsonb meta "el meta completo sin perdida"
+    }
+
+    FRAGMENTO {
+        text chunk_id PK "doc_id mas c0036"
+        text doc_id FK "a documento"
+        int fila_faiss UK "EL PUENTE AL INDICE"
+        int posicion "contigua desde 0 dentro del documento"
+        text texto "sin modificar - el que se cita"
+        int num_tokens "tokenizador real del encoder"
+        int num_palabras
+        int pagina "1-based - puede ser nulo"
+        text_array seccion "breadcrumb de encabezados"
+        d_tipo_unidad tipo_unidad "lista cerrada"
+        boolean tiene_solape
+        int n_oraciones
+        d_idioma idioma
+        d_fenomeno fenomeno "denormalizado"
+        d_formato formato "denormalizado"
+        jsonb datos "identificadores tabulares"
+        tsvector busqueda "generada - seam hibrido BM25"
+    }
+
+    ENTIDAD {
+        text nombre PK "forma canonica del gazetteer"
+        d_tipo_entidad tipo "lista cerrada"
+        int frecuencia "menciones totales"
+        int n_chunks "conteo exacto"
+        int n_docs "conteo exacto - la lista no se serializa"
+        smallint_array fenomenos "ordenados por frecuencia"
+        numeric lat "RETO 2 · derivada"
+        numeric lon "RETO 2 · derivada"
+        char iso3 "RETO 2 · derivada"
+        text geo_origen "de donde salio la coordenada"
+    }
+
+    RELACION {
+        bigserial relacion_id PK
+        text sujeto FK "a entidad"
+        text verbo "26 canonicas mas relacionado_con"
+        text objeto FK "a entidad"
+        int peso "fragmentos que la respaldan"
+        smallint_array fenomenos
+        text naturaleza "co-mencion NO asercion"
+    }
+
+    MENCION {
+        text nombre PK "FK a entidad"
+        text chunk_id PK "FK a fragmento"
+    }
+
+    EVIDENCIA {
+        bigint relacion_id PK "FK a relacion"
+        text chunk_id PK "FK a fragmento"
+    }
+
+    CARGA {
+        text clave PK "n_vectores trazas_completas fecha_carga"
+        text valor
+    }
+</pre></div>
+</section>
+<section id="operacion" hidden>
+  <p class="note">Lo que ocurre mientras el sistema responde. <strong>El bloque <code>metadata</code> del &sect;2.4 se serializa desde <code>traza</code> + <code>span</code></strong>, no se recalcula: el total de tokens es la suma de los spans, y la restricción <code>modelo_sii_clase_modelo</code> impide registrar una llamada a un modelo que no cuente.</p>
+  <div class="zoom">
+    <button class="tool" data-z="-">&minus;</button>
+    <button class="tool" data-z="+">+</button>
+    <button class="tool" data-z="0" title="Tamaño original">&#8635;</button>
+    <span data-zl>100&nbsp;%</span>
+  </div>
+  <div class="stage"><pre class="mermaid">
+erDiagram
+    SESION ||--o{ TURNO : "acumula"
+    TURNO  |o--|| TRAZA : "produce"
+    TRAZA  ||--|{ SPAN  : "se descompone en"
+    TARIFA ||--o{ SPAN  : "pone precio a"
+
+    SESION {
+        uuid sesion_id PK
+        text origen "agent frontagent dashboard"
+        text resumen "compactacion de turnos antiguos"
+        int resumen_hasta "ultimo orden cubierto por resumen"
+        timestamptz creada_en
+        timestamptz actualizada_en
+    }
+
+    TURNO {
+        uuid turno_id PK
+        uuid sesion_id FK "a sesion"
+        int orden "1-based dentro de la sesion"
+        text pregunta
+        text respuesta
+        uuid traza_id FK "a traza"
+        timestamptz creado_en
+    }
+
+    TRAZA {
+        uuid traza_id PK
+        uuid sesion_id "nulo si es stateless"
+        smallint reto "1 o 2"
+        text pregunta "evaluacion.input"
+        text respuesta "evaluacion.actual_output"
+        text_array agentes_invocados "metadata.agentes_invocados"
+        int num_interacciones "metadata.num_interacciones"
+        int tokens_entrada "metadata.tokens.input"
+        int tokens_salida "metadata.tokens.output"
+        int tokens_total "generada - metadata.tokens.total"
+        numeric costo_usd "acumulable contra los 100 USD"
+        int latencia_ms "metadata.latencia_ms"
+        text estado "metadata.estado"
+        text_array chunk_ids "retrieval_context y trazabilidad"
+        timestamptz iniciada_en
+        timestamptz terminada_en
+    }
+
+    SPAN {
+        bigserial span_id PK
+        uuid traza_id FK "a traza"
+        int orden "secuencia dentro de la traza"
+        text clase "modelo o tool"
+        text agente "orquestador agente_rag agente_viz resumidor"
+        text modelo FK "a tarifa - nulo si clase es tool"
+        text proveedor
+        text herramienta "tools_called.name"
+        jsonb parametros "tools_called.input_parameters"
+        jsonb salida "tools_called.output - recortada a 2 KB"
+        int tokens_entrada
+        int tokens_salida
+        numeric costo_usd
+        int latencia_ms
+        text error
+    }
+
+    TARIFA {
+        text modelo PK "gpt-oss-120b llama-3.3-70b-instruct..."
+        text proveedor "openai meta mistral deepseek qwen google"
+        numeric usd_por_millon_entrada
+        numeric usd_por_millon_salida
+    }
+</pre></div>
+</section>
+<section id="analitica" hidden>
+  <p class="note">El Reto 2: <strong>creado y vacío</strong>. Dos tablas y cinco vistas materializadas sobre <code>conocimiento</code>. <code>solicitud_visualizacion</code> no es decorativa &mdash; el Bloque B del Reto 2 vale el 55 % y mide si el agente activa el componente correcto con los datos correctos.</p>
+  <div class="zoom">
+    <button class="tool" data-z="-">&minus;</button>
+    <button class="tool" data-z="+">+</button>
+    <button class="tool" data-z="0" title="Tamaño original">&#8635;</button>
+    <span data-zl>100&nbsp;%</span>
+  </div>
+  <div class="stage"><pre class="mermaid">
+erDiagram
+    COMPONENTE ||--o{ SOLICITUD_VISUALIZACION : "se activa en"
+
+    COMPONENTE {
+        text componente_id PK "heatmap_entidad_fenomeno mapa_puntos..."
+        text nombre
+        text tarea "comparacion distribucion relacion tendencia composicion espacial"
+        smallint_array fenomenos "para que fenomenos aplica"
+        text fuente_datos "vista o tabla que lo alimenta"
+        text descripcion "por que es el componente pertinente"
+    }
+
+    SOLICITUD_VISUALIZACION {
+        uuid solicitud_id PK
+        uuid traza_id FK "a operacion.traza"
+        text instruccion "lo que pidio el usuario en lenguaje natural"
+        text componente_id FK "a componente - cual activo el agente"
+        jsonb filtros "fenomeno rango de fechas entidad formato"
+        text_array chunk_ids "lo que sustenta lo mostrado"
+        timestamptz creada_en
+    }
+</pre></div>
+</section>
+</main>
+<footer>
+  Generado desde <code>modelo-entidad-relacion.md</code>, que es la fuente de verdad:
+  contiene además el DDL completo, los seis dominios, las restricciones de integridad,
+  las cardinalidades justificadas y los roles de PostgreSQL.
+  La mitad de interconexión del diseño está en <code>../técnico/</code>.
+</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"></script>
+<script>
+(function(){
+  function isDark(){
+    var t = document.documentElement.getAttribute("data-theme");
+    if (t) return t === "dark";
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  var fail = document.getElementById("fail");
+  if (!window.mermaid) { fail.style.display = "block"; return; }
+
+  function render(){
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: isDark() ? "dark" : "neutral",
+      securityLevel: "loose",
+      er: { useMaxWidth: false, entityPadding: 14 },
+      flowchart: { useMaxWidth: false, htmlLabels: true }
+    });
+    document.querySelectorAll(".mermaid").forEach(function(el){
+      if (el.dataset.src) { el.textContent = el.dataset.src; }
+      else { el.dataset.src = el.textContent; }
+      el.removeAttribute("data-processed");
+    });
+    var secs = Array.prototype.slice.call(document.querySelectorAll("main section"));
+    var prev = secs.map(function(s){ var h = s.hidden; s.hidden = false; return h; });
+    function restore(){ secs.forEach(function(s,i){ s.hidden = prev[i]; }); }
+    mermaid.run({ querySelector: ".mermaid" }).then(restore).catch(function(e){
+      restore(); console.error(e); fail.style.display = "block";
+    });
+  }
+  render();
+
+  document.getElementById("tabs").addEventListener("click", function(e){
+    var b = e.target.closest("button[data-t]"); if(!b) return;
+    document.querySelectorAll("#tabs button[data-t]").forEach(function(x){
+      x.setAttribute("aria-selected", String(x === b));
+    });
+    document.querySelectorAll("main section").forEach(function(s){
+      s.hidden = (s.id !== b.dataset.t);
+    });
+  });
+
+  var z = {};
+  document.addEventListener("click", function(e){
+    var b = e.target.closest("button[data-z]"); if(!b) return;
+    var sec = b.closest("section"), id = sec.id, op = b.dataset.z;
+    z[id] = z[id] || 1;
+    if (op === "+") z[id] = Math.min(3, z[id] + 0.15);
+    else if (op === "-") z[id] = Math.max(0.35, z[id] - 0.15);
+    else z[id] = 1;
+    sec.querySelector(".mermaid").style.transform = "scale(" + z[id] + ")";
+    sec.querySelector("[data-zl]").innerHTML = Math.round(z[id]*100) + "&nbsp;%";
+  });
+
+  document.getElementById("theme").addEventListener("click", function(){
+    document.documentElement.setAttribute("data-theme", isDark() ? "light" : "dark");
+    render();
+  });
+})();
+</script>
+</body>
+</html>
