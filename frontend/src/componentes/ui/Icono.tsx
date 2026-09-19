@@ -128,6 +128,7 @@ const TRAZOS: Record<string, React.ReactNode> = {
       <circle cx="12" cy="12" r="2.8" />
     </>
   ),
+  salir: <><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10" /></>,
 }
 
 export type NombreIcono = keyof typeof TRAZOS

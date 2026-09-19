@@ -43,13 +43,19 @@ def accounts():
         raise HTTPException(503,"La configuración de cuentas de informes no es válida.")
 
 
+def configured_store():
+    configured=accounts()
+    if configured: store().sync_bootstrap_users(configured)
+    return store()
+
+
 def identity(authorization):
-    if not accounts():
+    if not accounts() and not store().list_users():
         raise HTTPException(503, "El administrador debe configurar las cuentas de informes.")
     if not authorization.startswith("Bearer "):
         raise HTTPException(401, "Inicia sesión para usar informes.")
     user = store().authenticate(authorization[7:])
-    if not user or user not in accounts():
+    if not user:
         raise HTTPException(401, "La sesión expiró. Inicia sesión nuevamente.")
     return user
 
@@ -73,10 +79,35 @@ class Login(StrictModel):
     password: str = Field(min_length=1, max_length=1024)
 
 
+class UserCreate(StrictModel):
+    usuario: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{2,31}$")
+    nombre: str = Field(min_length=1,max_length=150)
+    correo: str = Field(default="",max_length=254)
+    rol: str = Field(pattern=r"^(admin|analista)$")
+    password: str = Field(min_length=12,max_length=1024)
+
+
+class UsersCreate(StrictModel):
+    usuarios: list[UserCreate] = Field(min_length=1,max_length=100)
+
+
+def require_admin(token):
+    username=identity(token)
+    user=store().user(username)
+    if not user or user["rol"] != "admin": raise HTTPException(403,"Se requiere rol de administrador.")
+    return user
+
+
+def hash_password(password):
+    salt=secrets.token_bytes(16); iterations=600000
+    digest=hashlib.pbkdf2_hmac("sha256",password.encode(),salt,iterations).hex()
+    return f"pbkdf2_sha256${iterations}${salt.hex()}${digest}"
+
+
 @router.post("/login")
 async def login(payload: Login, request: Request):
-    users = accounts()
-    if not users:
+    configured_store()
+    if not store().list_users():
         raise HTTPException(503, "Las cuentas de informes aún no están configuradas.")
     key = request.client.host if request.client else "unknown"
     count, until = failures.get(key, (0, 0))
@@ -84,8 +115,8 @@ async def login(payload: Login, request: Request):
         count = 0
     if count >= 8:
         raise HTTPException(429, "Demasiados intentos. Intenta de nuevo en 5 minutos.")
-    record = users.get(payload.usuario, {})
-    encoded = record.get("password_hash", "")
+    record = store().user(payload.usuario) or {}
+    encoded = record.get("password_hash", "") if record.get("estado") == "activo" else ""
     try:
         method, iterations, salt, expected = encoded.split("$")
         if method != "pbkdf2_sha256" or not 100000 <= int(iterations) <= 2000000:
@@ -104,7 +135,8 @@ async def login(payload: Login, request: Request):
     failures.pop(key, None)
     token = secrets.token_urlsafe(48)
     store().issue(payload.usuario, token)
-    return {"token": token, "usuario": payload.usuario, "nombre": record.get("nombre", payload.usuario)}
+    store().touch_user(payload.usuario)
+    return {"token": token, "usuario": payload.usuario, "nombre": record.get("nombre", payload.usuario),"rol":record.get("rol","analista"),"correo":record.get("correo","")}
 
 
 @router.post("/logout")
@@ -112,6 +144,33 @@ async def logout(authorization: str = Header(default="")):
     if authorization.startswith("Bearer "):
         store().revoke(authorization[7:])
     return {"ok": True}
+
+
+@router.get("/usuarios/me")
+async def me(authorization: str = Header(default="")):
+    username=identity(authorization); user=store().user(username); user.pop("password_hash",None); return user
+
+
+@router.get("/usuarios")
+async def users(authorization: str = Header(default="")):
+    require_admin(authorization); return store().list_users()
+
+
+@router.post("/usuarios",status_code=201)
+async def create_users(payload: UsersCreate,authorization: str = Header(default="")):
+    require_admin(authorization)
+    rows=[{**u.model_dump(exclude={"password"}),"password_hash":hash_password(u.password)} for u in payload.usuarios]
+    created=store().create_users(rows)
+    if not created: raise HTTPException(409,"Todos los usuarios ya existen.")
+    return {"creados":created}
+
+
+@router.post("/usuarios/{username}/estado")
+async def user_state(username: str,activo: bool,authorization: str = Header(default="")):
+    admin=require_admin(authorization)
+    if username.casefold() == admin["usuario"].casefold(): raise HTTPException(409,"No puedes desactivar tu propia cuenta.")
+    if not store().toggle_user(username,activo): raise HTTPException(404,"Usuario no encontrado.")
+    return {"usuario":username,"estado":"activo" if activo else "inactivo"}
 
 
 @router.post("/adjuntos", status_code=201)

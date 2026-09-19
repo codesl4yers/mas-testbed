@@ -34,7 +34,7 @@ def visual(kind="matriz"):
 def client(tmp_path,monkeypatch):
     salt = b"a-test-salt-only"
     digest = hashlib.pbkdf2_hmac("sha256",b"password-test",salt,100000).hex()
-    monkeypatch.setenv("REPORTS_USERS_JSON",json.dumps({u:{"password_hash":f"pbkdf2_sha256$100000${salt.hex()}${digest}"} for u in ("ana","luis")}))
+    monkeypatch.setenv("REPORTS_USERS_JSON",json.dumps({u:{"password_hash":f"pbkdf2_sha256$100000${salt.hex()}${digest}","rol":"admin" if u=="ana" else "analista"} for u in ("ana","luis")}))
     monkeypatch.setenv("REPORTS_DB",str(tmp_path/"reports.sqlite3"))
     api.store.cache_clear(); api.failures.clear(); api.busy.clear()
     app = FastAPI()
@@ -88,8 +88,24 @@ def test_login_throttle_and_disabled(client,monkeypatch):
     for _ in range(8):
         assert client.post("/informes/login",json={"usuario":"ana","password":"wrong"}).status_code == 401
     assert client.post("/informes/login",json={"usuario":"ana","password":"wrong"}).status_code == 429
-    monkeypatch.setenv("REPORTS_USERS_JSON","{}")
+    api.failures.clear()
+    monkeypatch.setenv("REPORTS_USERS_JSON","{mal configurado")
     assert client.post("/informes/login",json={"usuario":"ana","password":"wrong"}).status_code == 503
+
+
+def test_admin_manages_real_users(client):
+    admin=login(client)
+    payload={"usuarios":[{"usuario":"nuevo.user","nombre":"Nuevo Usuario","correo":"nuevo@example.org","rol":"analista","password":"password-nueva-segura"}]}
+    assert client.post("/informes/usuarios",headers=admin,json=payload).status_code == 201
+    users=client.get("/informes/usuarios",headers=admin).json()
+    assert any(u["usuario"]=="nuevo.user" and "password_hash" not in u for u in users)
+    login_new=client.post("/informes/login",json={"usuario":"nuevo.user","password":"password-nueva-segura"})
+    assert login_new.status_code == 200
+    token={"Authorization":"Bearer "+login_new.json()["token"]}
+    assert client.get("/informes/usuarios",headers=token).status_code == 403
+    assert client.post("/informes/usuarios/nuevo.user/estado?activo=false",headers=admin).status_code == 200
+    assert client.get("/informes/conversaciones",headers=token).status_code == 401
+    assert client.post("/informes/usuarios/ana/estado?activo=false",headers=admin).status_code == 409
 
 
 def test_summary_export_end_to_end_and_attachment_access(client,monkeypatch):

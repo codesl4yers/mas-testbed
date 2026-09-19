@@ -7,6 +7,9 @@ import { useConversaciones } from './hooks/useConversaciones'
 import { useMediaQuery } from './hooks/useMediaQuery'
 import { usePreferencias } from './hooks/usePreferencias'
 import './styles/informes.css'
+import { useSesion } from './hooks/useSesion'
+import { Acceso } from './componentes/acceso/Acceso'
+import { PanelUsuarios } from './componentes/admin/PanelUsuarios'
 
 /** Dos interfaces, nunca las dos a la vez: conversar y mirar los datos son
  *  dos momentos distintos, y partir la pantalla entre ambos le quitaba aire a
@@ -15,6 +18,13 @@ type Vista = 'chat' | 'tablero'
 
 export default function App() {
   const { preferencias, actualizar, restablecer } = usePreferencias()
+  const sesion=useSesion()
+  if (!sesion.usuario) return <Acceso alEntrar={sesion.iniciarSesion} error={sesion.error} cargando={sesion.cargando}/>
+  return <Escritorio key={sesion.usuario.usuario} sesion={sesion} preferencias={preferencias} actualizar={actualizar} restablecer={restablecer}/>
+}
+
+function Escritorio({sesion,preferencias,actualizar,restablecer}:{sesion:ReturnType<typeof useSesion>;preferencias:ReturnType<typeof usePreferencias>['preferencias'];actualizar:ReturnType<typeof usePreferencias>['actualizar'];restablecer:ReturnType<typeof usePreferencias>['restablecer']}) {
+  const [usuariosAbierto,setUsuariosAbierto]=useState(false)
   const {
     conversaciones,
     activa,
@@ -88,7 +98,12 @@ export default function App() {
         preferencias={preferencias}
         actualizar={actualizar}
         restablecer={restablecer}
+        usuario={sesion.usuario!}
+        alSalir={()=>void sesion.cerrarSesion()}
+        alAbrirUsuarios={sesion.esAdmin?()=>setUsuariosAbierto(true):undefined}
       />
+
+      {usuariosAbierto&&sesion.esAdmin&&<div className="modal" role="dialog" aria-modal="true"><button className="velo" aria-label="Cerrar usuarios" onClick={()=>setUsuariosAbierto(false)}/><div className="modal__caja"><PanelUsuarios actual={sesion.usuario!.usuario} alCerrar={()=>setUsuariosAbierto(false)}/></div></div>}
 
       <div
         className={`app__cuerpo ${historialVisible && esEscritorio ? 'app__cuerpo--conHistorial' : ''}`}

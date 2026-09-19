@@ -45,6 +45,13 @@ cerrar sesión lo revoca. Recargar requiere iniciar sesión de nuevo y recupera 
 conversaciones guardadas. HTTPS debe terminar en el proxy de producción.
 `Authorization` está permitido en CORS exclusivamente para los orígenes configurados.
 
+La pantalla de acceso y el módulo de usuarios proceden del diseño de `origin/reto2`,
+pero quedaron conectados al backend: ya no aceptan cualquier contraseña ni guardan
+el padrón en `localStorage`. Las cuentas iniciales de `REPORTS_USERS_JSON` se copian
+al almacén al iniciar sesión. Un administrador puede crear cuentas, asignar rol y
+activar/desactivar usuarios; la desactivación revoca sus sesiones. La contraseña
+inicial se entrega fuera de la aplicación y se almacena únicamente como PBKDF2-SHA256.
+
 El proveedor generativo existente (`MODEL_PROVIDER`, base, key y tarifas) también
 atiende al compositor. En modo simulado no se inventan visualizaciones y el resumen
 se rechaza con explicación; sí se puede exportar la conversación completa.

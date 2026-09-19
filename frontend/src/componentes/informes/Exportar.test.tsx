@@ -7,7 +7,7 @@ import { cuentaActual, descargarInforme, iniciarSesion } from '../../servicios/i
 vi.mock('../../servicios/informes', () => ({ cuentaActual: vi.fn(), descargarInforme: vi.fn(), iniciarSesion: vi.fn(), cerrarSesion: vi.fn() }))
 
 describe('Exportación', () => {
-  beforeEach(() => { vi.clearAllMocks(); vi.mocked(cuentaActual).mockReturnValue({ usuario:'ana',nombre:'Ana',token:'test' }) })
+  beforeEach(() => { vi.clearAllMocks(); vi.mocked(cuentaActual).mockReturnValue({ usuario:'ana',nombre:'Ana',token:'test',rol:'analista',correo:'' }) })
   it('envía modalidad y versión del chat sin permitir editar usuario ni fecha', async () => {
     const user = userEvent.setup()
     render(<Exportar sessionId="s1" hastaTurno={3} ocupado={false} />)

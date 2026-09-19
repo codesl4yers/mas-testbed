@@ -25,8 +25,14 @@ export interface TurnoGuardado {
   adjuntos: import('../tipos').Adjunto[]
   composicion: { visuales: VisualInforme[]; nota: string }
 }
-export interface Cuenta { token: string; usuario: string; nombre: string }
+export type RolUsuario = 'admin' | 'analista'
+export interface Cuenta { token: string; usuario: string; nombre: string; rol: RolUsuario; correo: string }
+export interface UsuarioCuenta { usuario: string; nombre: string; correo: string; rol: RolUsuario; estado: 'activo' | 'inactivo'; creado_en: number; ultimo_acceso: number | null }
 let cuenta: Cuenta | null = null
+export function establecerCuentaDePrueba(valor: Cuenta | null) {
+  if (import.meta.env.MODE !== 'test') throw new Error('Disponible únicamente en pruebas')
+  cuenta=valor
+}
 // Credencial sólo en memoria: al recargar, el usuario vuelve a iniciar sesión.
 export const cuentaActual = () => cuenta
 export const cabeceraAuth = (): Record<string, string> => cuenta ? { Authorization: `Bearer ${cuenta.token}` } : {}
@@ -48,6 +54,15 @@ export async function iniciarSesion(usuario: string, password: string) {
   const response = await pedirInforme('/login', { method: 'POST', body: JSON.stringify({ usuario, password }) })
   cuenta = await response.json() as Cuenta
   window.dispatchEvent(new Event('orion-cuenta'))
+  return cuenta
+}
+
+export async function listarUsuarios(): Promise<UsuarioCuenta[]> { return (await pedirInforme('/usuarios')).json() }
+export async function crearUsuarios(usuarios: Array<{ usuario: string; nombre: string; correo: string; rol: RolUsuario; password: string }>) {
+  return (await pedirInforme('/usuarios',{ method:'POST',body:JSON.stringify({ usuarios }) })).json() as Promise<{ creados:string[] }>
+}
+export async function cambiarEstadoUsuario(usuario:string,activo:boolean) {
+  await pedirInforme(`/usuarios/${encodeURIComponent(usuario)}/estado?activo=${activo}`,{ method:'POST' })
 }
 
 export async function cerrarSesion() {

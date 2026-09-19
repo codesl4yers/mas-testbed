@@ -7,6 +7,7 @@ import { Icono } from './ui/Icono'
 import { Segmentado } from './ui/Segmentado'
 import orionIcono from '../assets/orion-icono.png'
 import { Exportar } from './informes/Exportar'
+import type { Cuenta } from '../servicios/informes'
 
 /** Rótulo, color y explicación del estado de la API del agente. */
 function describirConexion(estado: EstadoConexion): { rotulo: string; color: string; titulo: string } {
@@ -40,6 +41,9 @@ interface Props {
   preferencias: Preferencias
   actualizar: <C extends keyof Preferencias>(clave: C, valor: Preferencias[C]) => void
   restablecer: () => void
+  usuario: Cuenta
+  alSalir: () => void
+  alAbrirUsuarios?: () => void
 }
 
 export function BarraSuperior({
@@ -52,6 +56,7 @@ export function BarraSuperior({
   preferencias,
   actualizar,
   restablecer,
+  usuario,alSalir,alAbrirUsuarios,
 }: Props) {
   const [abierto, setAbierto] = useState(false)
   const conexion = describirConexion(useEstadoConexion())
@@ -96,6 +101,9 @@ export function BarraSuperior({
 
       <div className="barra__acciones">
         <Exportar sessionId={sessionId} hastaTurno={hastaTurno} ocupado={ocupado} />
+        {alAbrirUsuarios&&<button className="btn btn--peq" onClick={alAbrirUsuarios}>Usuarios</button>}
+        <span className="barra__usuario" title={`${usuario.nombre} · ${usuario.rol}`}><span className="barra__inicial">{usuario.nombre.slice(0,1).toUpperCase()}</span><span className="barra__quien">{usuario.nombre}</span></span>
+        <button className="btn btn--fantasma btn--icono" onClick={alSalir} aria-label="Cerrar sesión"><Icono nombre="salir"/></button>
         <span className="chip barra__estado" title={conexion.titulo} role="status">
           <span className="chip__punto" style={{ color: conexion.color }} />
           {conexion.rotulo}

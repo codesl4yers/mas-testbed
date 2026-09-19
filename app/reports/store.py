@@ -20,6 +20,11 @@ class ReportStore:
         with self.connect() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS access_tokens (hash TEXT PRIMARY KEY, user TEXT, expires REAL);
+                CREATE TABLE IF NOT EXISTS users (
+                    username TEXT PRIMARY KEY COLLATE NOCASE, name TEXT NOT NULL,
+                    email TEXT NOT NULL DEFAULT '', role TEXT NOT NULL CHECK(role IN ('admin','analista')),
+                    active INTEGER NOT NULL DEFAULT 1, password_hash TEXT NOT NULL,
+                    created REAL NOT NULL, last_access REAL);
                 CREATE TABLE IF NOT EXISTS conversations (
                     id TEXT PRIMARY KEY, owner TEXT NOT NULL, internal_id TEXT NOT NULL,
                     title TEXT NOT NULL, created REAL NOT NULL);
@@ -43,6 +48,42 @@ class ReportStore:
             db.execute("DELETE FROM access_tokens WHERE expires < ?", (time.time(),))
             db.execute("INSERT INTO access_tokens VALUES (?,?,?)", (hashlib.sha256(token.encode()).hexdigest(), user, time.time() + 28800))
 
+    def sync_bootstrap_users(self, users):
+        with self.connect() as db:
+            for username, record in users.items():
+                db.execute("INSERT OR IGNORE INTO users VALUES (?,?,?,?,?,?,?,NULL)",
+                           (username,record.get("nombre",username),record.get("correo",""),record.get("rol","analista"),1,record.get("password_hash",""),time.time()))
+
+    def user(self, username):
+        with self.connect() as db:
+            row = db.execute("SELECT username,name,email,role,active,password_hash,created,last_access FROM users WHERE username=?",(username,)).fetchone()
+        if not row: return None
+        return {"usuario":row[0],"nombre":row[1],"correo":row[2],"rol":row[3],"estado":"activo" if row[4] else "inactivo","password_hash":row[5],"creado_en":row[6],"ultimo_acceso":row[7]}
+
+    def touch_user(self, username):
+        with self.connect() as db: db.execute("UPDATE users SET last_access=? WHERE username=?",(time.time(),username))
+
+    def list_users(self):
+        with self.connect() as db:
+            rows=db.execute("SELECT username,name,email,role,active,created,last_access FROM users ORDER BY username COLLATE NOCASE").fetchall()
+        return [{"usuario":r[0],"nombre":r[1],"correo":r[2],"rol":r[3],"estado":"activo" if r[4] else "inactivo","creado_en":r[5],"ultimo_acceso":r[6]} for r in rows]
+
+    def create_users(self, rows):
+        created=[]
+        with self.connect() as db:
+            for row in rows:
+                try:
+                    db.execute("INSERT INTO users VALUES (?,?,?,?,1,?,?,NULL)",(row["usuario"],row["nombre"],row.get("correo",""),row.get("rol","analista"),row["password_hash"],time.time()))
+                    created.append(row["usuario"])
+                except sqlite3.IntegrityError: pass
+        return created
+
+    def toggle_user(self, username, active):
+        with self.connect() as db:
+            result=db.execute("UPDATE users SET active=? WHERE username=?",(1 if active else 0,username))
+            if not active: db.execute("DELETE FROM access_tokens WHERE user=?",(username,))
+            return result.rowcount == 1
+
     def own_attachment(self, aid, owner, create=False):
         with self.connect() as db:
             if create:
@@ -52,7 +93,9 @@ class ReportStore:
     def authenticate(self, token: str):
         with self.connect() as db:
             row = db.execute("SELECT user FROM access_tokens WHERE hash=? AND expires>?", (hashlib.sha256(token.encode()).hexdigest(), time.time())).fetchone()
-        return row[0] if row else None
+        if not row: return None
+        user=self.user(row[0])
+        return row[0] if user and user["estado"] == "activo" else None
 
     def revoke(self, token: str):
         with self.connect() as db:
