@@ -41,6 +41,48 @@ export interface Fragmento {
   texto: string
 }
 
+/* --- Usuarios y sesión (MAQUETA) ----------------------------------------- */
+
+/**
+ * Perfil de una persona con acceso al asistente.
+ *
+ * MAQUETA: no hay autenticación real detrás de esto. Los usuarios viven en
+ * `src/datos/usuarios.ts` y la sesión en `localStorage`. La contraseña ni
+ * siquiera se guarda, y mucho menos se comprueba: eso es trabajo del backend
+ * y está pendiente.
+ */
+export type RolUsuario = 'admin' | 'analista'
+
+export const ETIQUETA_ROL: Record<RolUsuario, string> = {
+  admin: 'Administrador',
+  analista: 'Analista',
+}
+
+export type EstadoUsuario = 'activo' | 'inactivo'
+
+export interface Usuario {
+  id: string
+  /** Identificador con el que entra; único. */
+  usuario: string
+  nombre: string
+  correo: string
+  rol: RolUsuario
+  estado: EstadoUsuario
+  creadoEn: number
+  ultimoAcceso?: number
+}
+
+/** Una fila de un CSV o un Excel, antes de convertirse en usuario. */
+export interface FilaImportada {
+  linea: number
+  usuario: string
+  nombre: string
+  correo: string
+  rol: string
+  /** Vacío si la fila es válida. */
+  problemas: string[]
+}
+
 /** Como se obtuvo el texto de un adjunto. `ocr` es texto reconocido de pixeles. */
 export type ViaAdjunto = 'nativa' | 'ocr' | 'mixta' | 'vacia'
 

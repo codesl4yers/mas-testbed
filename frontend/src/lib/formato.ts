@@ -15,6 +15,15 @@ export const hora = (ts: number): string => HORA.format(new Date(ts))
 
 export const fechaLarga = (ts: number): string => FECHA_LARGA.format(new Date(ts))
 
+const FECHA_CORTA = new Intl.DateTimeFormat('es-CO', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+
+/** Fecha sin hora: para columnas de tabla, donde la hora es ruido. */
+export const fecha = (ts: number): string => FECHA_CORTA.format(new Date(ts))
+
 export function compacto(valor: number): string {
   if (Math.abs(valor) >= 1_000_000) return `${(valor / 1_000_000).toFixed(1)} M`
   if (Math.abs(valor) >= 1000) return `${(valor / 1000).toFixed(valor % 1000 === 0 ? 0 : 1)} k`

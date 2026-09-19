@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Acceso } from './componentes/acceso/Acceso'
+import { PanelUsuarios } from './componentes/admin/PanelUsuarios'
 import { BarraSuperior } from './componentes/BarraSuperior'
 import { PanelChat } from './componentes/chat/PanelChat'
 import { Historial } from './componentes/historial/Historial'
@@ -6,14 +8,49 @@ import { Tablero } from './componentes/tablero/Tablero'
 import { useConversaciones } from './hooks/useConversaciones'
 import { useMediaQuery } from './hooks/useMediaQuery'
 import { usePreferencias } from './hooks/usePreferencias'
+import { useSesion } from './hooks/useSesion'
 
 /** Dos interfaces, nunca las dos a la vez: conversar y mirar los datos son
  *  dos momentos distintos, y partir la pantalla entre ambos le quitaba aire a
  *  los dos. El historial acompaña a las dos, plegable igual en cada una. */
 type Vista = 'chat' | 'tablero'
 
+/**
+ * Sin sesión no hay aplicación: el chat, el historial y el tablero solo
+ * existen dentro de `Escritorio`, que se monta con `key={usuario.id}`. Así,
+ * cambiar de usuario tira el historial de conversaciones del anterior en vez
+ * de arrastrarlo, que es lo que pasaría reutilizando el mismo árbol.
+ *
+ * MAQUETA: el historial por usuario de verdad vive en el backend, por
+ * `session_id`; esto solo evita que la maqueta mezcle conversaciones.
+ */
 export default function App() {
   const { preferencias, actualizar, restablecer } = usePreferencias()
+  const sesion = useSesion()
+
+  if (!sesion.usuario) return <Acceso alEntrar={sesion.iniciarSesion} />
+
+  return (
+    <Escritorio
+      key={sesion.usuario.id}
+      sesion={sesion}
+      preferencias={preferencias}
+      actualizar={actualizar}
+      restablecer={restablecer}
+    />
+  )
+}
+
+interface PropsEscritorio {
+  sesion: ReturnType<typeof useSesion>
+  preferencias: ReturnType<typeof usePreferencias>['preferencias']
+  actualizar: ReturnType<typeof usePreferencias>['actualizar']
+  restablecer: ReturnType<typeof usePreferencias>['restablecer']
+}
+
+function Escritorio({ sesion, preferencias, actualizar, restablecer }: PropsEscritorio) {
+  const usuario = sesion.usuario!
+  const [usuariosAbierto, setUsuariosAbierto] = useState(false)
   const {
     conversaciones,
     activa,
@@ -84,7 +121,31 @@ export default function App() {
         preferencias={preferencias}
         actualizar={actualizar}
         restablecer={restablecer}
+        usuario={usuario}
+        alAbrirUsuarios={sesion.esAdmin ? () => setUsuariosAbierto(true) : undefined}
+        alSalir={sesion.cerrarSesion}
       />
+
+      {usuariosAbierto && sesion.esAdmin && (
+        <div className="modal" role="dialog" aria-modal="true" aria-label="Módulo de usuarios">
+          <button
+            type="button"
+            className="velo"
+            onClick={() => setUsuariosAbierto(false)}
+            aria-label="Cerrar el módulo de usuarios"
+          />
+          <div className="modal__caja scroll">
+            <PanelUsuarios
+              padron={sesion.padron}
+              actual={usuario}
+              alAnadir={sesion.anadirUsuarios}
+              alAlternarEstado={sesion.alternarEstado}
+              alRestablecer={sesion.restablecerPadron}
+              alCerrar={() => setUsuariosAbierto(false)}
+            />
+          </div>
+        </div>
+      )}
 
       <div
         className={`app__cuerpo ${historialVisible && esEscritorio ? 'app__cuerpo--conHistorial' : ''}`}

@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { ADMIN_INICIAL } from './datos/usuarios'
 import {
   ENDPOINT,
   RESPUESTA_BLOQUEADA,
@@ -15,6 +16,9 @@ function preparar() {
   // Movimiento reducido: el servicio emite los estados sin pausas.
   window.localStorage.setItem('adastra:preferencias', JSON.stringify({ movimiento: 'reducido' }))
   document.documentElement.dataset.movimiento = 'reducido'
+  // Sin sesión la aplicación entera es la pantalla de acceso; estas pruebas
+  // son del escritorio, así que se entra ya dentro. La puerta se prueba aparte.
+  window.localStorage.setItem('adastra:sesion', ADMIN_INICIAL.id)
   const usuario = userEvent.setup()
   render(<App />)
   return usuario
