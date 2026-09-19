@@ -1,0 +1,24 @@
+# Reto 2: un solo contenedor (interfaz + API). Abrir http://localhost:9000
+services:
+  reto2:
+    build:
+      context: .
+      dockerfile: Dockerfile.reto2
+      target: local
+    ports:
+      - "9000:9000"
+    env_file:
+      - .env.local
+    environment:
+      RUTA_DATOS: /datos
+      # .env.local puede traer los valores del Reto 1; aquí mandan los del Reto 2.
+      AGENTE_AUTONOMO: "true"
+      HISTORIAL_ACTIVO: "true"
+      HISTORIAL_ALMACEN: memoria
+    volumes:
+      - ./base_vectorial/encoder_granite-embedding-311m-multilingual-r2:/datos:ro
+      - hf-cache-reto2:/cache/huggingface
+    restart: unless-stopped
+
+volumes:
+  hf-cache-reto2:

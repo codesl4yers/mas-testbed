@@ -1,0 +1,95 @@
+# syntax=docker/dockerfile:1.7
+# Contenedor unico del Reto 2: interfaz (nginx, puerto 9000) + API FastAPI en
+# 127.0.0.1:8000. El frontend llama a /api/* y nginx lo reenvia por loopback,
+# asi que el backend no se publica y no hace falta CORS.
+#
+#   docker build -f Dockerfile.reto2 -t adastra-reto2 .
+#   docker run -p 9000:9000 --env-file .env.local \
+#     -v ./base_vectorial/encoder_granite-embedding-311m-multilingual-r2:/datos:ro \
+#     adastra-reto2
+
+# --- Interfaz ---------------------------------------------------------------
+FROM node:22-alpine AS frontend-build
+WORKDIR /front
+COPY frontend/package.json frontend/package-lock.json* ./
+RUN npm ci || npm install
+COPY frontend/ ./
+# Ruta relativa: el navegador la resuelve contra el mismo origen que sirve la UI.
+ARG VITE_ENDPOINT_AGENTE=/api
+ARG VITE_MODO_DEMO=false
+ENV VITE_ENDPOINT_AGENTE=$VITE_ENDPOINT_AGENTE \
+    VITE_MODO_DEMO=$VITE_MODO_DEMO
+RUN npm run build
+
+# --- API + nginx -------------------------------------------------------------
+FROM python:3.11-slim-bookworm AS runtime-base
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    HF_HOME=/cache/huggingface \
+    TRANSFORMERS_CACHE=/cache/huggingface
+
+WORKDIR /app
+
+# Tesseract con los tres idiomas de auxiliar/extractores/ocr.py (ver Dockerfile).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        nginx tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng tesseract-ocr-por \
+    && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled/default
+
+RUN python -m pip install --upgrade pip \
+    && python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
+
+COPY requirements-runtime.txt ./
+RUN python -m pip install -r requirements-runtime.txt
+
+COPY app ./app
+COPY auxiliar ./auxiliar
+COPY fragmentador.py ./
+
+COPY --from=frontend-build /front/dist /usr/share/nginx/html
+COPY deploy/reto2/nginx.conf /etc/nginx/reto2.conf
+COPY deploy/reto2/entrypoint.sh /usr/local/bin/entrypoint-reto2
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint-reto2 \
+    && chmod +x /usr/local/bin/entrypoint-reto2
+
+RUN useradd --create-home --uid 10001 appuser \
+    && mkdir -p /datos /cache/huggingface \
+    && chown -R appuser:appuser /app /cache/huggingface
+
+# El Reto 2 corre el agente autonomo y un historial en memoria: el contenedor no
+# depende de PostgreSQL, a cambio de perder las conversaciones al reiniciar.
+ENV RUTA_DATOS=/datos \
+    MODEL_PROVIDER=mock \
+    MODELO_AGENTES="Meta Llama 3.3 70B Instruct" \
+    PRESUPUESTO_USD_POR_TURNO=0.500000 \
+    AGENTE_AUTONOMO=true \
+    HISTORIAL_ACTIVO=true \
+    HISTORIAL_ALMACEN=memoria
+
+EXPOSE 9000
+USER appuser
+
+# Pasa por nginx y por la API: si falla cualquiera de los dos, no esta sano.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/api/health', timeout=4)" || exit 1
+
+CMD ["/usr/local/bin/entrypoint-reto2"]
+
+# Desarrollo local: descarga/cachea Granite al primer arranque.
+FROM runtime-base AS local
+
+FROM runtime-base AS model-bundle
+ARG ENCODER_REVISION=44399559930365213510b1ee2eb15ded83374f0e
+USER root
+RUN python -c "from huggingface_hub import snapshot_download; snapshot_download('ibm-granite/granite-embedding-311m-multilingual-r2', revision='${ENCODER_REVISION}', local_dir='/opt/models/encoder')" \
+    && chown -R appuser:appuser /opt/models/encoder
+
+# Produccion (target por defecto): encoder horneado y modo offline.
+FROM runtime-base AS production
+COPY --from=model-bundle --chown=appuser:appuser /opt/models/encoder /opt/models/encoder
+ENV ENCODER_PATH=/opt/models/encoder \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1
