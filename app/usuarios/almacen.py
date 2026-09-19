@@ -6,7 +6,9 @@ responda, y el evaluador no debe depender de ninguna de las dos.
 
 No hay registro abierto. El único usuario que existe de fábrica es ``admin``
 (contraseña ``123``); los demás los crea un administrador a mano o subiendo la
-plantilla de Excel.
+plantilla de Excel. Hay dos roles: ``admin`` y ``usuario``. Solo un
+administrador puede dar de alta a otro administrador (todas las altas pasan
+por él).
 
 Las contraseñas se guardan con scrypt y sal propia; los tokens de sesión solo
 como SHA-256, de modo que una copia de la base no da acceso a nadie.
@@ -27,7 +29,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-ROLES = ("admin", "analista")
+ROLES = ("admin", "usuario")
 ESTADOS = ("activo", "inactivo")
 
 ADMIN_USUARIO = "admin"
@@ -44,7 +46,7 @@ CREATE TABLE IF NOT EXISTS usuario (
     usuario       TEXT NOT NULL UNIQUE COLLATE NOCASE,
     nombre        TEXT NOT NULL,
     correo        TEXT NOT NULL,
-    rol           TEXT NOT NULL CHECK (rol IN ('admin', 'analista')),
+    rol           TEXT NOT NULL CHECK (rol IN ('admin', 'usuario')),
     estado        TEXT NOT NULL DEFAULT 'activo' CHECK (estado IN ('activo', 'inactivo')),
     clave_hash    TEXT NOT NULL,
     creado_en     INTEGER NOT NULL,
@@ -152,12 +154,40 @@ class AlmacenUsuarios:
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.execute("PRAGMA journal_mode = WAL")
         self._conn.executescript(ESQUEMA)
+        self._migrar_roles()
         self._candado = threading.Lock()
         self._sembrar_admin()
 
     def cerrar(self) -> None:
         with self._candado:
             self._conn.close()
+
+    def _migrar_roles(self) -> None:
+        """Bases creadas con el rol ``analista``: pasa a ``usuario``.
+
+        La restricción CHECK de SQLite no se altera; se reconstruye la tabla
+        con el esquema vigente y se copian las filas.
+        """
+        (sql,) = self._conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'usuario'"
+        ).fetchone()
+        if "'analista'" not in sql:
+            return
+        nuevo = ESQUEMA.split("CREATE TABLE IF NOT EXISTS usuario (", 1)[1].split(");", 1)[0]
+        self._conn.execute("PRAGMA foreign_keys = OFF")
+        try:
+            self._conn.executescript(
+                "BEGIN;"
+                f"CREATE TABLE usuario_migrado ({nuevo});"
+                "INSERT INTO usuario_migrado SELECT id, usuario, nombre, correo, "
+                "CASE rol WHEN 'analista' THEN 'usuario' ELSE rol END, estado, clave_hash, "
+                "creado_en, ultimo_acceso FROM usuario;"
+                "DROP TABLE usuario;"
+                "ALTER TABLE usuario_migrado RENAME TO usuario;"
+                "COMMIT;"
+            )
+        finally:
+            self._conn.execute("PRAGMA foreign_keys = ON")
 
     def _sembrar_admin(self) -> None:
         """Crea ``admin``/``123`` si no existe. Si ya existe no se toca: su
@@ -321,8 +351,11 @@ def validar_alta(usuario: str, nombre: str, correo: str, rol: str, clave: str) -
         problemas.append("falta el correo")
     elif not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]{2,}", correo):
         problemas.append("correo con formato raro")
-    if (rol or "").strip().lower() not in ROLES:
-        problemas.append(f"rol desconocido: {rol or '(vacío)'}; se admite admin o analista")
+    rol = (rol or "").strip().lower()
+    if not rol:
+        problemas.append("falta el rol (admin o usuario)")
+    elif rol not in ROLES:
+        problemas.append(f"rol desconocido: {rol}; se admite admin o usuario")
     if len(clave or "") < 3:
         problemas.append("la contraseña debe tener al menos 3 caracteres")
     return problemas

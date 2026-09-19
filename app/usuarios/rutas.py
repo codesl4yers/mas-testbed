@@ -33,7 +33,7 @@ class PeticionAlta(BaseModel):
     usuario: str = Field(max_length=64)
     nombre: str = Field(max_length=120)
     correo: str = Field(max_length=160)
-    rol: str = Field(default="analista", max_length=16)
+    rol: str = Field(default="", max_length=16)
     clave: str = Field(max_length=256)
 
 
