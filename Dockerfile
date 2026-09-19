@@ -33,10 +33,11 @@ COPY auxiliar ./auxiliar
 COPY fragmentador.py ./
 
 RUN useradd --create-home --uid 10001 appuser \
-    && mkdir -p /datos /cache/huggingface \
-    && chown -R appuser:appuser /app /cache/huggingface
+    && mkdir -p /datos /cache/huggingface /usuarios \
+    && chown -R appuser:appuser /app /cache/huggingface /usuarios
 
 ENV RUTA_DATOS=/datos \
+    USUARIOS_DB=/usuarios/usuarios.sqlite3 \
     MODEL_PROVIDER=mock \
     MODELO_AGENTES="Meta Llama 3.3 70B Instruct" \
     PRESUPUESTO_USD_POR_TURNO=0.500000
