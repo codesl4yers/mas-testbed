@@ -767,7 +767,7 @@ descubrirlo en la corrida de humo cuesta dos minutos.
 
 | # | Asunto | Impacto si no se resuelve |
 |---|---|---|
-| 1 | **Faltan `runtime_id` y tarifas reales del proveedor para los dos modelos.** `operacion.tarifa` está diseñada pero vacía | Sin ellas no se puede reservar costo ni garantizar USD 0,50 por turno |
+| 1 | **Resuelto para el MVP:** LiteLLM confirmó Llama `meta.llama3-3-70b-instruct` (USD 0,72/M entrada y salida) y Qwen `qwen3-next-80b` (USD 0,15/M entrada; 1,20/M salida). Falta insertar estos registros cuando se cree PostgreSQL | La aplicación ya puede reservar costo y garantizar USD 0,50 por turno sin depender todavía de la base de datos |
 | 2 | **El volumen persistente `/datos:ro` se desplegará en Coolify, pero falta definir carga inicial y backup externo.** Los pesos Granite quedan dentro de la imagen | Bloquea el ensayo de reinicio y recuperación del volumen |
 | 3 | **`extraidos/` tiene que estar disponible** para el viaje 2 | Sin él: no hay línea de tiempo ni mapa, y el Reto 2 pierde dos de sus cuatro capacidades mínimas del §B.6.2 |
 | 4 | **Las trazas del grafo son muestra de ≤20** salvo que se regenere | El tablero tiene que rotular «muestra de N»; no invalida la trazabilidad, la acota |

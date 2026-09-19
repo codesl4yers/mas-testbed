@@ -30,19 +30,24 @@ class ModelClient:
             return self._mock(user=user, purpose=purpose)
 
         inicio = time.perf_counter()
+        payload: dict[str, Any] = {
+            "model": self.settings.model_runtime_id,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "max_tokens": max_tokens,
+            "temperature": 0,
+        }
+        if purpose == "orchestrator":
+            # LiteLLM traduce este contrato al proveedor. En Llama 3.3 evita
+            # que el modelo responda la pregunta en prosa e ignore el routing.
+            payload["response_format"] = {"type": "json_object"}
         async with httpx.AsyncClient(timeout=self.settings.request_timeout_s) as client:
             response = await client.post(
                 f"{self.settings.model_api_base}/chat/completions",
                 headers={"Authorization": f"Bearer {self.settings.model_api_key}"},
-                json={
-                    "model": self.settings.model_runtime_id,
-                    "messages": [
-                        {"role": "system", "content": system},
-                        {"role": "user", "content": user},
-                    ],
-                    "max_tokens": max_tokens,
-                    "temperature": 0,
-                },
+                json=payload,
             )
             response.raise_for_status()
             payload = response.json()
@@ -98,4 +103,3 @@ def parse_json_object(text: str) -> dict[str, Any]:
 
 def _estimate_tokens(text: str) -> int:
     return max(1, (len(text) + 3) // 4)
-
