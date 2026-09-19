@@ -31,10 +31,14 @@ from generador import (  # noqa: E402
     agregar_por_documento,
     cargar_consultas,
     deduplicar_por_texto,
+    filtrar_no_respuesta,
     filtrar_por_idioma,
+    fusionar_con_denso,
     generar_indice,
     mejores_fragmentos,
+    motivo_no_respuesta,
     responder_consultas,
+    seleccionar_pool_diverso,
 )
 from generador import _construir_parser  # noqa: E402
 from encoder import CONFIG_POR_DEFECTO  # noqa: E402
@@ -963,6 +967,53 @@ def test_el_texto_repetido_dentro_de_un_documento_si_se_descarta():
     assert descartados == 1
 
 
+def test_el_pool_diverso_limita_fragmentos_por_documento_y_conserva_el_orden():
+    candidatos = [
+        candidato(0, 0.9, "A", "a1"),
+        candidato(1, 0.8, "A", "a2"),
+        candidato(2, 0.7, "A", "a3"),
+        candidato(3, 0.6, "B", "b1"),
+        candidato(4, 0.5, "C", "c1"),
+    ]
+
+    seleccionados = seleccionar_pool_diverso(candidatos, limite=3, max_por_documento=1)
+
+    assert [c.fila for c in seleccionados] == [0, 3, 4]
+
+
+def test_el_pool_sin_limite_documental_es_un_corte_con_relleno():
+    candidatos = [candidato(n, 1 - n / 10, "A", f"t{n}") for n in range(5)]
+
+    assert [c.fila for c in seleccionar_pool_diverso(candidatos, 3)] == [0, 1, 2]
+
+
+def test_un_maximo_documental_no_positivo_es_un_error():
+    with pytest.raises(ValueError, match="positivo"):
+        seleccionar_pool_diverso([candidato(0, 0.9, "A")], 3, 0)
+
+
+def test_la_doble_pasada_recibe_solo_los_pools_preseleccionados(
+    indice_de_cuatro, tmp_path
+):
+    tamanos: list[int] = []
+
+    def puntuar(_consulta, textos):
+        tamanos.append(len(textos))
+        return [float(i) for i in range(len(textos))]
+
+    responder(
+        indice_de_cuatro,
+        [Consulta("q001", "alfa")],
+        tmp_path / "resultado.jsonl",
+        k=4,
+        reranker_con_contexto=True,
+        puntuar_reranker=puntuar,
+        candidatos_reranker=2,
+    )
+
+    assert tamanos == [2, 2]
+
+
 # --- ablación del enriquecimiento ------------------------------------------------
 
 
@@ -1057,3 +1108,260 @@ def test_la_cli_acepta_la_ventana_del_modelo():
 
     assert parser.parse_args([]).ventana_modelo == CONFIG_POR_DEFECTO.ventana_modelo
     assert parser.parse_args(["--ventana-modelo", "512"]).ventana_modelo == 512
+
+
+def test_la_cli_acepta_la_preseleccion_diversa():
+    args = _construir_parser().parse_args(
+        ["--candidatos-reranker", "200", "--max-fragmentos-por-documento", "4"]
+    )
+
+    assert args.candidatos_reranker == 200
+    assert args.max_fragmentos_por_documento == 4
+
+
+# --- fragmentos que no son respuesta ----------------------------------------------
+
+INDICE = (
+    "Table of Contents Executive Summary ........................ 1 "
+    "Introduction ........................ 3 Methodology ........................ 7 "
+    "Findings ........................ 12"
+)
+
+PRESUPUESTO = (
+    "Unfunded requirement ........................ [2,500] 010 81MM MORTAR "
+    "........................ 105,999 095 ADVANCED PILOT TRAINING "
+    "........................ 93,845"
+)
+
+REFERENCIAS = (
+    "12 Brian Weeden, “Dancing in the Dark Redux,” The Space Review, October 5, "
+    "2015, http://www.thespacereview.com/article/2839/1. 13 Kaplan, J. et al. "
+    "(2020). Scaling Laws. arXiv. https://doi.org/10.48550/arXiv.2001.08361 "
+    "14 Reuters, February 18, 2016, https://www.reuters.com/article/1."
+)
+
+
+def test_un_indice_con_guias_de_puntos_no_es_respuesta():
+    assert motivo_no_respuesta(INDICE) == "indice"
+
+
+def test_una_tabla_con_guias_hacia_cifras_si_es_respuesta():
+    """Las guías que llevan a importes son filas de presupuesto, no un índice:
+    una consulta sobre gasto militar puede necesitar justo esa fila."""
+    assert motivo_no_respuesta(PRESUPUESTO) is None
+
+
+def test_una_lista_de_referencias_no_es_respuesta():
+    assert motivo_no_respuesta(REFERENCIAS) == "bibliografia"
+
+
+def test_la_densidad_de_citas_decide_y_no_su_numero():
+    """Un informe cita en la prosa. Lo que delata una lista de referencias es
+    que las marcas de cita se aprietan: las mismas cuatro en 16 palabras son
+    bibliografía y en 104 son prosa con fuentes."""
+    prosa = " ".join(
+        [
+            "The report documents repeated jamming of civilian aircraft navigation "
+            "over the eastern Mediterranean during the last two years, with crews "
+            "falling back on inertial systems (2023)."
+        ]
+        * 4
+    )
+    referencias = " ".join(["Weeden, Space Review (2015)."] * 4)
+
+    assert motivo_no_respuesta(prosa) is None
+    assert motivo_no_respuesta(referencias) == "bibliografia"
+
+
+def test_una_sola_cita_en_un_fragmento_corto_si_es_respuesta():
+    """La densidad sola no basta: con una marca en dos palabras sale 50 por
+    cien, y eso no es una lista de referencias."""
+    assert motivo_no_respuesta("Weeden (2015).") is None
+
+
+def test_el_filtro_de_no_respuesta_conserva_el_orden_y_cuenta_por_motivo():
+    candidatos = [
+        candidato(0, 0.9, "A", INDICE),
+        candidato(1, 0.8, "B", "Catorce lanzamientos orbitales en la región."),
+        candidato(2, 0.7, "C", REFERENCIAS),
+        candidato(3, 0.6, "D", "La red de sensores cubre el arco sur."),
+    ]
+
+    conservados, descartes = filtrar_no_respuesta(candidatos)
+
+    assert [c.fila for c in conservados] == [1, 3]
+    assert descartes == {"indice": 1, "bibliografia": 1}
+
+
+@pytest.fixture
+def indice_con_ruido(tmp_path):
+    """Tres documentos: un índice, un fragmento de prosa y una bibliografía."""
+    entrada = jsonl_con_textos(
+        tmp_path / "chunks.jsonl", [INDICE, "alfa beta gamma", REFERENCIAS]
+    )
+    salida = tmp_path / "indice"
+    generar(entrada, salida, codificar=codificador())
+    return salida
+
+
+def test_sin_el_flag_los_fragmentos_no_respuesta_siguen_en_el_entregable(
+    indice_con_ruido, tmp_path
+):
+    destino = tmp_path / "r.jsonl"
+
+    reporte = responder(indice_con_ruido, [Consulta("q001", "alfa")], destino, k=3)
+
+    assert len(leer_resultados(destino)[0]["fragmentos"]) == 3
+    assert reporte.n_no_respuesta == {}
+
+
+def test_con_el_flag_los_fragmentos_no_respuesta_salen_del_pool(
+    indice_con_ruido, tmp_path
+):
+    destino = tmp_path / "r.jsonl"
+
+    reporte = responder(
+        indice_con_ruido,
+        [Consulta("q001", "alfa")],
+        destino,
+        k=3,
+        excluir_no_respuesta=True,
+    )
+
+    registro = leer_resultados(destino)[0]
+    assert [f["chunk_id"] for f in registro["fragmentos"]] == ["F1-DOC-001-c0000"]
+    assert [d["doc_id"] for d in registro["documentos"]] == ["F1-DOC-001"]
+    assert reporte.n_no_respuesta == {"indice": 1, "bibliografia": 1}
+
+
+def test_el_reranker_no_puntua_lo_que_el_filtro_descarta(indice_con_ruido, tmp_path):
+    """El filtro va antes del cross-encoder: lo que ahorra son pares de GPU."""
+    recibidos: list[str] = []
+
+    def puntuar(_consulta, textos):
+        recibidos.extend(textos)
+        return [0.0] * len(textos)
+
+    responder(
+        indice_con_ruido,
+        [Consulta("q001", "alfa")],
+        tmp_path / "r.jsonl",
+        k=3,
+        excluir_no_respuesta=True,
+        puntuar_reranker=puntuar,
+    )
+
+    assert recibidos == ["alfa beta gamma"]
+
+
+def test_la_cli_acepta_excluir_los_fragmentos_no_respuesta():
+    parser = _construir_parser()
+
+    assert parser.parse_args([]).excluir_no_respuesta is False
+    assert parser.parse_args(["--excluir-no-respuesta"]).excluir_no_respuesta is True
+
+
+# --- agregación noisy-OR y fusión con el denso -----------------------------------
+
+
+def reranqueado(fila, score, denso, doc_id="A"):
+    """Un candidato que ya pasó por el cross-encoder: logit en ``score`` y el
+    coseno en ``score_denso``."""
+    return Candidato(
+        fila=fila,
+        score=score,
+        metadata={"doc_id": doc_id, "chunk_id": f"{doc_id}-c{fila:04d}", "texto": "t"},
+        score_denso=denso,
+    )
+
+
+def test_noisy_or_suma_la_evidencia_de_varios_fragmentos():
+    """Tres fragmentos claramente relevantes pesan más que uno algo mejor; con
+    el máximo gana el del fragmento suelto."""
+    candidatos = [
+        reranqueado(0, 2.0, 0.9, "A"),
+        reranqueado(1, 1.5, 0.8, "B"),
+        reranqueado(2, 1.5, 0.8, "B"),
+        reranqueado(3, 1.5, 0.8, "B"),
+    ]
+
+    assert [d.doc_id for d in agregar_por_documento(candidatos)] == ["A", "B"]
+    assert [
+        d.doc_id for d in agregar_por_documento(candidatos, agregacion="noisy-or")
+    ] == ["B", "A"]
+
+
+def test_noisy_or_no_premia_la_longitud_por_si_sola():
+    """Un fragmento que el reranker da por irrelevante aporta casi cero: cinco
+    así no convierten a un documento largo en el mejor."""
+    candidatos = [reranqueado(0, 3.0, 0.9, "A"), reranqueado(1, 2.9, 0.9, "B")] + [
+        reranqueado(n, -10.0, 0.8, "B") for n in range(2, 7)
+    ]
+
+    documentos = agregar_por_documento(candidatos, agregacion="noisy-or")
+
+    assert [d.doc_id for d in documentos] == ["A", "B"]
+
+
+def test_noisy_or_lleva_como_evidencia_el_mejor_fragmento():
+    candidatos = [
+        reranqueado(0, 0.5, 0.9, "B"),
+        reranqueado(1, 2.0, 0.8, "B"),
+        reranqueado(2, 1.0, 0.7, "B"),
+    ]
+
+    (documento,) = agregar_por_documento(candidatos, agregacion="noisy-or")
+
+    assert documento.metadata["chunk_id"] == "B-c0001"
+    assert documento.n_fragmentos == 3
+
+
+def test_una_agregacion_desconocida_es_un_error():
+    with pytest.raises(ValueError, match="agregación"):
+        agregar_por_documento([reranqueado(0, 1.0, 0.9)], agregacion="suma")
+
+
+# Reranker y denso discrepan: el primero del reranker es el último del denso.
+DISCREPANTES = [
+    reranqueado(0, 1.0, 0.1, "A"),
+    reranqueado(1, 0.9, 0.9, "B"),
+    reranqueado(2, 0.0, 0.5, "C"),
+]
+
+
+def test_la_fusion_zscore_sube_al_que_puntuan_bien_los_dos():
+    fundidos = fusionar_con_denso(DISCREPANTES, "zscore")
+
+    assert [c.fila for c in fundidos] == [1, 0, 2]
+
+
+def test_la_fusion_rrf_sube_al_que_puntuan_bien_los_dos():
+    fundidos = fusionar_con_denso(DISCREPANTES, "rrf")
+
+    assert [c.fila for c in fundidos] == [1, 0, 2]
+
+
+def test_la_fusion_conserva_el_coseno_en_score_denso():
+    """Sin él, una segunda fusión o el volcado perderían la señal densa."""
+    fundidos = fusionar_con_denso(DISCREPANTES, "zscore")
+
+    assert {c.fila: c.score_denso for c in fundidos} == {0: 0.1, 1: 0.9, 2: 0.5}
+
+
+def test_con_scores_empatados_la_fusion_respeta_el_orden_de_llegada():
+    """Varianza nula: la normalización no puede dividir por cero ni barajar."""
+    empatados = [reranqueado(n, 1.0, 0.5, f"D{n}") for n in range(3)]
+
+    assert [c.fila for c in fusionar_con_denso(empatados, "zscore")] == [0, 1, 2]
+
+
+def test_fusionar_sin_reranker_es_un_error():
+    """Sin ``score_denso`` el score ya es el coseno: fusionarlo consigo mismo
+    no es una fusión, y saldría un ranking idéntico con otra etiqueta."""
+    with pytest.raises(ValueError, match="reranker"):
+        fusionar_con_denso([candidato(0, 0.9, "A")], "zscore")
+
+
+def test_un_metodo_de_fusion_desconocido_es_un_error():
+    with pytest.raises(ValueError, match="fusión"):
+        fusionar_con_denso(DISCREPANTES, "media")

@@ -7,7 +7,11 @@ openpyxl>=3.1,<4            # índice maestro de ADL (indice.py) y XLSX (extract
 pysbd>=0.3.4,<0.4           # segmentación de oraciones por reglas, MIT (segmentador.py)
 pdfplumber>=0.11,<0.12      # PDF con coordenadas y tamaño de fuente, MIT (extractores/pdf.py)
 mapbox-vector-tile>=2.1,<3  # tiles vectoriales, BSD (extractores/pbf.py)
-Pillow>=10.0,<12            # apertura de imágenes y EXIF (extractores/imagen.py)
+# El tope <12 dejaba resolver a 11.3.0, con 18 avisos de seguridad abiertos y
+# todos corregidos en 12.3.0 — el tope era justamente lo que bloqueaba el
+# arreglo. El entorno de desarrollo ya corría 12.3.0, así que el archivo
+# declaraba algo que nadie cumplía. Las 802 pruebas pasan sobre 12.3.0.
+Pillow>=12.3,<13            # apertura de imágenes y EXIF (extractores/imagen.py)
 pillow-avif-plugin>=1.4     # el único .avif del corpus (F2-SWF-065)
 
 # OCR. pytesseract es un envoltorio: necesita el binario Tesseract instalado
@@ -22,6 +26,15 @@ psutil>=5.9,<7
 # El jurado tiene que poder ejecutar generador.py y obtener el mismo índice, así
 # que las versiones van fijadas por línea menor. transformers >= 4.53 no es
 # opcional: ModernBERT necesita una versión reciente (§14.6 del addendum).
+#
+# El tope <5 mantiene abiertos cinco avisos de seguridad cuya corrección exige
+# transformers 5.x. No se sube, y la razón no es pereza: los cinco son fallos
+# al **cargar modelos no confiables**, y aquí se cargan exactamente dos, por SHA
+# fijado. El riesgo real es el contrario — un cambio de versión mayor puede
+# alterar los vectores que produce el encoder, y esos vectores tienen que seguir
+# viviendo en el espacio del índice ya construido. Un índice y una consulta
+# codificados con versiones distintas se degradan sin ningún error visible.
+# Revisar después de la Etapa 2, no antes.
 transformers>=4.57,<5        # AutoTokenizer y AutoConfig del checkpoint
 torch>=2.4,<3                # inferencia en float32; sin CUDA basta
 sentence-transformers>=5.0,<6  # carga el modelo con su pooling CLS declarado
