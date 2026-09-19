@@ -27,12 +27,12 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from fragmentador import CONFIG_POR_DEFECTO as CONFIG_FRAGMENTACION_BASE
-from fragmentador import ConfigFragmentacion
+if TYPE_CHECKING:
+    from fragmentador import ConfigFragmentacion
 
 NOMBRE_MODELO = "ibm-granite/granite-embedding-311m-multilingual-r2"
 
@@ -367,11 +367,15 @@ def codificar_textos(
 
 def config_fragmentacion_con_tokenizador(
     config: ConfigEncoder = CONFIG_POR_DEFECTO,
-    base: ConfigFragmentacion = CONFIG_FRAGMENTACION_BASE,
+    base: ConfigFragmentacion | None = None,
 ) -> ConfigFragmentacion:
     """La configuración de fragmentación de siempre, con el contador real.
 
     Cambia solo ``contar_tokens``: los topes y el algoritmo no dependen del
     encoder, así que re-fragmentar es una re-corrida y no un rediseño.
     """
+    if base is None:
+        from fragmentador import CONFIG_POR_DEFECTO
+
+        base = CONFIG_POR_DEFECTO
     return replace(base, contar_tokens=contador_de_tokens(config))

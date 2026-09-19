@@ -18,7 +18,6 @@ RUN python -m pip install -r requirements-runtime.txt
 
 COPY app ./app
 COPY auxiliar ./auxiliar
-COPY fragmentador.py ./fragmentador.py
 
 RUN useradd --create-home --uid 10001 appuser \
     && mkdir -p /datos /cache/huggingface \
