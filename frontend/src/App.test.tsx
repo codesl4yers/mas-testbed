@@ -38,9 +38,39 @@ describe('App conectada al backend', () => {
     const fetchSimulado = simularBackend()
     preparar()
 
-    expect(screen.getByRole('heading', { name: 'Habla con Orión' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Hola, soy Orión' })).toBeInTheDocument()
+    // Las tres maneras de empezar, con sus listados plegados de entrada.
+    expect(screen.getByRole('heading', { name: 'Buscar información' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Ver documentos disponibles/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+    expect(screen.getByRole('button', { name: /Ver ejemplos/ })).toBeInTheDocument()
     expect(await screen.findByText('Agente · simulado')).toBeInTheDocument()
     expect(fetchSimulado).toHaveBeenCalledWith(`${ENDPOINT}/health`, expect.anything())
+  })
+
+  it('desde la bienvenida se pregunta por el campo propio y por un ejemplo', async () => {
+    simularBackend()
+    const usuario = preparar()
+
+    // El campo del módulo «Buscar información» manda la consulta tal cual.
+    await usuario.type(screen.getByLabelText('Escribe el tema o pregunta'), 'Residuos orbitales')
+    await usuario.click(screen.getByRole('button', { name: 'Preguntar a Orión' }))
+    expect(await within(hilo()).findByText('Residuos orbitales')).toBeInTheDocument()
+
+    // Y el listado del corpus se despliega sin salir de la conversación.
+    await usuario.click(screen.getByRole('button', { name: /Conversación nueva/ }))
+    await usuario.click(screen.getByRole('button', { name: /Ver documentos disponibles/ }))
+    expect(screen.getByText('ESA Space Debris Office — Informe anual')).toBeInTheDocument()
+
+    // Un ejemplo de la guía se envía con un clic.
+    await usuario.click(screen.getByRole('button', { name: /Ver ejemplos/ }))
+    const ejemplo = screen.getByRole('button', {
+      name: /control humano significativo/,
+    })
+    await usuario.click(ejemplo)
+    expect(await within(hilo()).findByText(/control humano significativo/)).toBeInTheDocument()
   })
 
   it('envía la pregunta y pinta respuesta, fuentes citadas y metadata', async () => {
