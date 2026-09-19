@@ -40,6 +40,15 @@ class TraceContext:
     errors: list[dict[str, Any]] = field(default_factory=list)
     spent: Decimal = Decimal("0")
     reserved: Decimal = Decimal("0")
+    # Reformulación correctiva del RAG (plan §8). Queda en la traza de toda
+    # pregunta que llegue a generar, con o sin sesión.
+    reformulacion: dict[str, Any] | None = None
+    # Estado conversacional (plan §11.3): solo con sesión e historial activo.
+    conversacion: dict[str, Any] | None = None
+    # El turno conversacional en curso (`app.conversation.models.TurnoEnCurso`).
+    # Viaja con la traza porque ella es el único objeto mutable de la petición;
+    # no se serializa: su resumen sin contenido crudo es `conversacion`.
+    turno_conversacional: Any = None
 
     def reservar(self, entrada_tokens: int, salida_max: int) -> Decimal:
         costo = (
@@ -60,6 +69,8 @@ class TraceContext:
         output_tokens: int,
         inicio: str,
         latencia_ms: int,
+        intento: int = 1,
+        parametros: dict[str, Any] | None = None,
     ) -> None:
         self.reserved -= reserva
         costo = (
@@ -74,12 +85,12 @@ class TraceContext:
         self.spans.append(
             {
                 "order": len(self.spans) + 1,
-                "attempt": 1,
+                "attempt": intento,
                 "class": "model",
                 "agent": agente,
                 "model_runtime_id": self.settings.model_runtime_id,
                 "tool": None,
-                "parameters": None,
+                "parameters": parametros,
                 "result_summary": None,
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens,
@@ -121,7 +132,7 @@ class TraceContext:
 
     def serializar(self) -> dict[str, Any]:
         return {
-            "schema_version": "1.0",
+            "schema_version": "1.1",
             "revision": self.revision,
             "trace_id": str(self.trace_id),
             "request_id": str(self.request_id),
@@ -157,6 +168,8 @@ class TraceContext:
             },
             "output": self.output,
             "errors": self.errors,
+            "reformulacion": self.reformulacion,
+            "conversacion": self.conversacion,
         }
 
 

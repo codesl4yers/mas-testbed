@@ -47,13 +47,15 @@ export function useConversaciones() {
   const [activaId, setActivaId] = useState<string>(() => conversaciones[0].id)
   const [estado, setEstado] = useState<EstadoAgente>(ESTADO_INACTIVO)
   const controlador = useRef<AbortController | null>(null)
-  // Cada conversación es una sesión del backend (`session_id`, UUID).
-  const sesiones = useRef(new Map<string, string>())
+  // Cada conversación es una sesión del backend (`session_id`, UUID) y lleva
+  // el último hash de turno que devolvió: el backend lo usa para detectar
+  // desfases (otra pestaña, una recarga), nunca como fuente de historial.
+  const sesiones = useRef(new Map<string, { id: string; hash: string | null }>())
 
   const sesionDe = useCallback((conversacionId: string) => {
     let sesion = sesiones.current.get(conversacionId)
     if (!sesion) {
-      sesion = uuid()
+      sesion = { id: uuid(), hash: null }
       sesiones.current.set(conversacionId, sesion)
     }
     return sesion
@@ -157,13 +159,19 @@ export function useConversaciones() {
       const ctrl = new AbortController()
       controlador.current = ctrl
 
+      const sesion = sesionDe(destino)
       try {
         const respuesta = await ejecutarConsulta(pregunta, {
           senal: ctrl.signal,
           alCambiarEstado: setEstado,
-          sesion: sesionDe(destino),
+          sesion: sesion.id,
+          hashPrevio: sesion.hash,
           animar: !movimientoReducido(),
         })
+        // Gana el servidor: se adopta su cabeza aunque no coincida con la
+        // enviada. Una petición fallida no llega aquí y no toca el hash.
+        const hash = respuesta.metadata?.sesion?.hash
+        if (hash) sesion.hash = hash
         mutarActiva(destino, (c) => ({
           ...c,
           actualizadaEn: Date.now(),

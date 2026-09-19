@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
+import logging
 import secrets
 from typing import Any
 
@@ -10,25 +12,61 @@ from fastapi.responses import JSONResponse
 
 from app.agent_card import construir_ficha
 from app.contracts import ChatRequest, ChatResponse
+from app.conversation.store import NullSessionStore, PostgresSessionStore, SessionStore
 from app.model_client import ModelClient
 from app.retrieval import RetrievalIndex
 from app.service import AgentService
 from app.settings import Settings, origenes_cors
 
+log = logging.getLogger(__name__)
+
+HISTORIAL_APAGADO = {"activo": False, "estado": "apagado", "error": None}
+
+
+async def abrir_historial(
+    settings: Settings, timeout: float = 5.0
+) -> tuple[SessionStore, dict[str, Any]]:
+    """Abre el almacén del historial; si no puede, el servicio sigue sin estado.
+
+    El historial nunca deja al servicio no-listo: el evaluador no lo usa, y un
+    fallo aquí no puede costar las preguntas que sí se puntúan (plan §12.3).
+    El error visible en /health no lleva detalle: /health es público y un
+    mensaje de psycopg puede incluir host o usuario de la base.
+    """
+    if not settings.historial_activo:
+        return NullSessionStore(), dict(HISTORIAL_APAGADO)
+    motivo = settings.motivo_historial_no_disponible()
+    if motivo:
+        return NullSessionStore(), {"activo": True, "estado": "no_disponible", "error": motivo}
+    store = PostgresSessionStore(settings.postgres_dsn)
+    try:
+        await asyncio.to_thread(store.abrir, timeout)
+        await store.purgar(settings.historial_retencion_dias)
+    except Exception as error:
+        log.warning("historial no disponible: %s: %s", type(error).__name__, error)
+        await store.cerrar()
+        return NullSessionStore(), {
+            "activo": True, "estado": "no_disponible", "error": f"no se pudo abrir PostgreSQL ({type(error).__name__})",
+        }
+    return store, {"activo": True, "estado": "listo", "error": None}
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    store: SessionStore = NullSessionStore()
     try:
         settings = Settings.from_env()
         retrieval = RetrievalIndex(settings)
         retrieval.load()
+        store, app.state.historial = await abrir_historial(settings)
         app.state.settings = settings
         app.state.retrieval = retrieval
-        app.state.service = AgentService(settings, retrieval, ModelClient(settings))
+        app.state.service = AgentService(settings, retrieval, ModelClient(settings), store)
         app.state.startup_error = None
     except Exception as error:  # health explica el fallo sin anunciar readiness
         app.state.startup_error = f"{type(error).__name__}: {error}"
     yield
+    await store.cerrar()
 
 
 app = FastAPI(
@@ -74,7 +112,10 @@ async def health(request: Request) -> JSONResponse:
                 "k_pool": settings.k_pool,
                 "k_contexto": settings.k_contexto,
                 "presupuesto_usd_por_turno": "0.500000",
+                "reformulacion": settings.reformulacion_activa,
+                "filtro_ruido": settings.filtrar_ruido,
             },
+            "historial": getattr(request.app.state, "historial", HISTORIAL_APAGADO),
         }
     )
 

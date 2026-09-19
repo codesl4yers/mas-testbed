@@ -50,6 +50,25 @@ export interface TokensAgente {
 }
 
 /** Bloque `metadata` — insumo de las métricas de eficiencia (Bloque B). */
+/**
+ * Estado conversacional del turno (`metadata.sesion`). Solo llega con el
+ * historial activo en el backend; sin él, la clave no existe.
+ */
+export interface SesionRespuesta {
+  turno: number | null
+  /** Cabeza de la cadena HMAC: se reenvía en la pregunta siguiente. */
+  hash: string | null
+  modo_contexto: 'nueva' | 'reutilizar' | 'mixta' | 'repetir' | string
+  turnos_referidos: number[]
+  /** En `repetir`: el turno cuya respuesta se reutilizó. */
+  turno_origen: number | null
+  reformulada: boolean
+  compactada: boolean
+  desfase: boolean
+  persistido: boolean
+  sugerir_nuevo_chat: boolean
+}
+
 export interface MetadataRespuesta {
   num_interacciones: number
   agentes_invocados: string[]
@@ -62,6 +81,7 @@ export interface MetadataRespuesta {
   costo_usd?: string
   /** El backend corre sin proveedor generativo real (MODEL_PROVIDER=mock). */
   modo_simulado?: boolean
+  sesion?: SesionRespuesta
 }
 
 export type RolMensaje = 'usuario' | 'agente'

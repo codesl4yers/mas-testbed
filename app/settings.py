@@ -44,6 +44,22 @@ def _entero(nombre: str, defecto: int, minimo: int = 1) -> int:
     return valor
 
 
+VERDADEROS = {"1", "true", "si", "sí", "yes", "on"}
+FALSOS = {"0", "false", "no", "off", ""}
+
+
+def _booleano(nombre: str, defecto: bool) -> bool:
+    valor = os.getenv(nombre)
+    if valor is None:
+        return defecto
+    normalizado = valor.strip().lower()
+    if normalizado in VERDADEROS:
+        return True
+    if normalizado in FALSOS:
+        return False
+    raise ValueError(f"{nombre} debe ser true o false")
+
+
 def _decimal(nombre: str, defecto: str) -> Decimal:
     try:
         valor = Decimal(os.getenv(nombre, defecto))
@@ -80,6 +96,41 @@ class Settings:
     # URL publica del agente (§2.2): la ficha debe declarar el subdominio
     # `agent....`, no una ruta relativa. Vacia, se deduce de la peticion.
     endpoint_publico: str = ""
+    # Los dos interruptores que SI actuan sobre las preguntas del evaluador.
+    # Apagados por defecto: se encienden tras superar su medicion (plan §8.3, §9).
+    filtrar_ruido: bool = False
+    reformulacion_activa: bool = False
+    # Historial conversacional (plan §13). Solo actua con sesion: el evaluador
+    # no manda `session_id`, asi que nunca lo ve.
+    historial_activo: bool = False
+    postgres_dsn: str = ""
+    historial_hmac_key: str = ""
+    historial_ventana_turnos: int = 4
+    historial_compactar_desde: int = 7
+    historial_turnos_a_compactar: int = 4
+    historial_extracto_chars: int = 600
+    historial_sugerir_nuevo_chat_turnos: int = 12
+    historial_retencion_dias: int = 7
+    max_tokens_orquestador_contexto: int = 320
+    max_tokens_compactacion: int = 350
+
+    @property
+    def clave_hmac(self) -> bytes:
+        return self.historial_hmac_key.encode("utf-8")
+
+    def motivo_historial_no_disponible(self) -> str | None:
+        """Por qué el historial no puede funcionar, o None si puede.
+
+        No lanza: una configuración incompleta del historial nunca impide que
+        el servicio responda sin estado.
+        """
+        if not self.historial_activo:
+            return None
+        if not self.postgres_dsn:
+            return "falta POSTGRES_DSN"
+        if len(self.clave_hmac) < 32:
+            return "HISTORIAL_HMAC_KEY debe tener al menos 32 bytes"
+        return None
 
     @property
     def modo_simulado(self) -> bool:
@@ -150,4 +201,17 @@ class Settings:
             request_timeout_s=_entero("MODEL_TIMEOUT_S", 60),
             admin_token=os.getenv("ADMIN_TOKEN", ""),
             endpoint_publico=os.getenv("ENDPOINT_PUBLICO", "").strip().rstrip("/"),
+            filtrar_ruido=_booleano("FILTRAR_RUIDO", False),
+            reformulacion_activa=_booleano("REFORMULACION_ACTIVA", False),
+            historial_activo=_booleano("HISTORIAL_ACTIVO", False),
+            postgres_dsn=os.getenv("POSTGRES_DSN", ""),
+            historial_hmac_key=os.getenv("HISTORIAL_HMAC_KEY", ""),
+            historial_ventana_turnos=_entero("HISTORIAL_VENTANA_TURNOS", 4),
+            historial_compactar_desde=_entero("HISTORIAL_COMPACTAR_DESDE", 7),
+            historial_turnos_a_compactar=_entero("HISTORIAL_TURNOS_A_COMPACTAR", 4),
+            historial_extracto_chars=_entero("HISTORIAL_EXTRACTO_CHARS", 600),
+            historial_sugerir_nuevo_chat_turnos=_entero("HISTORIAL_SUGERIR_NUEVO_CHAT_TURNOS", 12),
+            historial_retencion_dias=_entero("HISTORIAL_RETENCION_DIAS", 7),
+            max_tokens_orquestador_contexto=_entero("MAX_TOKENS_ORQUESTADOR_CONTEXTO", 320),
+            max_tokens_compactacion=_entero("MAX_TOKENS_COMPACTACION", 350),
         )

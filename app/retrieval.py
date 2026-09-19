@@ -11,6 +11,34 @@ from app.contracts import FragmentoRecuperado
 from app.settings import Settings
 
 
+# Filtro de ruido (plan §9). Umbrales fijados leyendo la traza, no el ground
+# truth. Se miden sobre el texto COMPLETO: hay fragmentos que empiezan con ejes
+# de gráfico ("00 00 00 1 1 1 ...") y luego traen justo la frase relevante.
+MIN_PALABRAS = 6
+MIN_PROPORCION_LETRAS = 0.5
+MIN_PROPORCION_LATINAS = 0.8
+# Latín básico, Latin-1 y Latin extendido A/B: cubre español, inglés y portugués.
+FIN_ALFABETO_LATINO = 0x250
+
+
+def motivo_ruido(texto: str) -> str | None:
+    """Por qué un fragmento no aporta evidencia útil, o ``None`` si la aporta.
+
+    No se usa el campo ``idioma`` de la metadata: la edición china del AI
+    Index está etiquetada ``en``. Se decide por la escritura del propio texto.
+    """
+    if len(texto.split()) < MIN_PALABRAS:
+        return "corto"
+    visibles = [c for c in texto if not c.isspace()]
+    letras = [c for c in visibles if c.isalpha()]
+    if len(letras) < MIN_PROPORCION_LETRAS * len(visibles):
+        return "sin_letras"
+    latinas = sum(1 for c in letras if ord(c) < FIN_ALFABETO_LATINO)
+    if latinas < MIN_PROPORCION_LATINAS * len(letras):
+        return "escritura_no_latina"
+    return None
+
+
 class RetrievalIndex:
     def __init__(self, settings: Settings):
         self.settings = settings
@@ -59,25 +87,36 @@ class RetrievalIndex:
                 duplicate_key = (doc_id, " ".join(text.split()).casefold())
                 if not doc_id or not text or duplicate_key in seen:
                     continue
+                # Antes del tope por documento: un fragmento descartado no
+                # consume el cupo de su documento.
+                if self.settings.filtrar_ruido and motivo_ruido(text):
+                    continue
                 if per_document.get(doc_id, 0) >= self.settings.max_fragmentos_por_documento:
                     continue
                 seen.add(duplicate_key)
                 per_document[doc_id] = per_document.get(doc_id, 0) + 1
-                selected.append(
-                    FragmentoRecuperado(
-                        chunk_id=str(record.get("chunk_id", "")),
-                        doc_id=doc_id,
-                        fuente=record.get("fuente"),
-                        pagina=record.get("pagina"),
-                        texto=text,
-                        score=float(score),
-                        fenomeno=_fenomeno(record.get("fenomeno")),
-                        formato=record.get("formato"),
-                    )
-                )
+                selected.append(_fragmento(record, float(score), int(row)))
                 if len(selected) == self.settings.k_contexto:
                     break
         return selected, round((time.perf_counter() - inicio) * 1000)
+
+    def hidratar(self, filas: list[int], chunk_ids: list[str]) -> list[FragmentoRecuperado]:
+        """Relee fragmentos ya recuperados por su fila, sin codificar ni buscar.
+
+        El ``chunk_id`` es el control: si la fila ya no lo contiene —índice
+        reconstruido—, el fragmento se descarta en vez de devolver otro texto
+        con apariencia de correcto.
+        """
+        salida: list[FragmentoRecuperado] = []
+        with self.metadata_path.open("rb") as metadata:
+            for fila, chunk_id in zip(filas, chunk_ids):
+                if not 0 <= fila < len(self.offsets):
+                    continue
+                record = _read_record(metadata, self.offsets[fila])
+                if str(record.get("chunk_id", "")) != chunk_id:
+                    continue
+                salida.append(_fragmento(record, 0.0, fila))
+        return salida
 
     def _encode(self, query: str) -> np.ndarray:
         from auxiliar.encoder import ConfigEncoder, codificar_textos, normalizar
@@ -85,6 +124,20 @@ class RetrievalIndex:
         model_path = self.settings.encoder_path or self.settings.encoder
         config = ConfigEncoder(modelo=model_path, dimension=int(self.report.get("dimension", 768)))
         return normalizar(codificar_textos([query], config))
+
+
+def _fragmento(record: dict[str, Any], score: float, fila: int) -> FragmentoRecuperado:
+    return FragmentoRecuperado(
+        chunk_id=str(record.get("chunk_id", "")),
+        doc_id=str(record.get("doc_id", "")),
+        fuente=record.get("fuente"),
+        pagina=record.get("pagina"),
+        texto=str(record.get("texto", "")),
+        score=score,
+        fenomeno=_fenomeno(record.get("fenomeno")),
+        formato=record.get("formato"),
+        fila=fila,
+    )
 
 
 def _fenomeno(valor: Any) -> int | None:

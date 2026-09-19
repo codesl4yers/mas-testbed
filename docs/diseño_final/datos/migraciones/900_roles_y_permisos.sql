@@ -36,6 +36,9 @@ GRANT SELECT, INSERT, UPDATE ON operacion.sesion,
                                 operacion.cache_embedding,
                                 operacion.cache_respuesta TO agente;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA operacion TO agente;
+-- Retención de conversaciones (008): el agente borra sesiones vencidas; sus
+-- turnos caen por ON DELETE CASCADE, que no exige DELETE sobre `turno`.
+GRANT DELETE ON operacion.sesion TO agente;
 
 GRANT USAGE, CREATE ON SCHEMA conocimiento, analitica TO cargador;
 GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE

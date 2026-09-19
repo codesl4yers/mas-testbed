@@ -33,4 +33,5 @@ pythonpath = [".", "auxiliar"]
 testpaths = ["auxiliar/tests"]
 markers = [
     "integracion: necesita el checkpoint del encoder descargado (1,2 GB)",
+    "postgres: necesita un PostgreSQL real en POSTGRES_DSN_TEST_ADMIN",
 ]

@@ -1,4 +1,4 @@
-import type { Fenomeno, Fragmento, Mensaje, MetadataRespuesta } from '../tipos'
+import type { Fenomeno, Fragmento, Mensaje, MetadataRespuesta, SesionRespuesta } from '../tipos'
 
 /* ==========================================================================
    Contrato HTTP con la API del agente (app/contracts.py en el backend).
@@ -13,6 +13,12 @@ export interface PeticionChat {
   input: string
   request_id: string
   session_id: string | null
+  /**
+   * Último hash de turno recibido. Se omite mientras no haya uno: solo un
+   * backend con historial lo devuelve, así que un frontend nuevo sigue
+   * funcionando contra un backend que todavía no conoce el campo.
+   */
+  hash_turno_previo?: string
 }
 
 export interface HerramientaLlamada {
@@ -48,6 +54,8 @@ export interface RespuestaChat {
     estado: string
     costo_usd: string
     modo_simulado: boolean
+    /** Solo con historial activo en el backend. */
+    sesion?: SesionRespuesta
   }
 }
 
@@ -167,6 +175,7 @@ export function metadataDesde(metadata: RespuestaChat['metadata']): MetadataResp
     trace_id: metadata.trace_id,
     costo_usd: metadata.costo_usd,
     modo_simulado: metadata.modo_simulado,
+    ...(metadata.sesion ? { sesion: metadata.sesion } : {}),
   }
 }
 

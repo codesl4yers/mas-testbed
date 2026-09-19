@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SerializationInfo, SerializerFunctionWrapHandler, model_serializer
 
 
 class ChatRequest(BaseModel):
@@ -12,6 +12,9 @@ class ChatRequest(BaseModel):
     input: str = Field(min_length=1, max_length=8000)
     request_id: UUID = Field(default_factory=uuid4)
     session_id: UUID | None = None
+    # Último hash de turno que conoce el frontend (plan §4.3). Solo sirve para
+    # detectar desfase: ningún contenido del cliente entra jamás al contexto.
+    hash_turno_previo: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class ToolLlamada(BaseModel):
@@ -38,6 +41,21 @@ class BloqueEvaluacion(BaseModel):
     tools_called: list[ToolLlamada]
 
 
+class BloqueSesion(BaseModel):
+    """Estado conversacional del turno (plan §11.2). Solo existe con sesión."""
+
+    turno: int | None
+    hash: str | None
+    modo_contexto: str
+    turnos_referidos: list[int]
+    turno_origen: int | None
+    reformulada: bool
+    compactada: bool
+    desfase: bool
+    persistido: bool
+    sugerir_nuevo_chat: bool
+
+
 class BloqueMetadata(BaseModel):
     trace_id: UUID
     request_id: UUID
@@ -49,6 +67,18 @@ class BloqueMetadata(BaseModel):
     estado: str
     costo_usd: str
     modo_simulado: bool
+    sesion: BloqueSesion | None = None
+
+    @model_serializer(mode="wrap")
+    def _sin_sesion_nula(
+        self, handler: SerializerFunctionWrapHandler, info: SerializationInfo
+    ) -> dict[str, Any]:
+        # Sin sesión la clave no se serializa: la respuesta al evaluador
+        # conserva exactamente las claves de siempre.
+        datos = handler(self)
+        if datos.get("sesion") is None:
+            datos.pop("sesion", None)
+        return datos
 
 
 class ChatResponse(BaseModel):
@@ -66,4 +96,7 @@ class FragmentoRecuperado(BaseModel):
     score: float
     fenomeno: int | None = None
     formato: str | None = None
+    # Fila del índice (= línea de metadata.jsonl). Permite rehidratar el
+    # fragmento sin volver a buscar; no sale en ningún JSON de respuesta.
+    fila: int | None = None
 
