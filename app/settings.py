@@ -77,6 +77,9 @@ class Settings:
     max_input_chars: int
     request_timeout_s: int
     admin_token: str
+    # URL publica del agente (§2.2): la ficha debe declarar el subdominio
+    # `agent....`, no una ruta relativa. Vacia, se deduce de la peticion.
+    endpoint_publico: str = ""
 
     @property
     def modo_simulado(self) -> bool:
@@ -146,4 +149,5 @@ class Settings:
             max_input_chars=_entero("MAX_INPUT_CHARS", 8000),
             request_timeout_s=_entero("MODEL_TIMEOUT_S", 60),
             admin_token=os.getenv("ADMIN_TOKEN", ""),
+            endpoint_publico=os.getenv("ENDPOINT_PUBLICO", "").strip().rstrip("/"),
         )

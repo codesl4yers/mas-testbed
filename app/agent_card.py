@@ -1,0 +1,98 @@
+"""Ficha del agente (§2.3 del enunciado de Etapa 2).
+
+Se deriva de `Settings` en vivo, nunca de un JSON escrito a mano: declarar un
+modelo distinto del que corre hace que ADL calcule mal el costo (Bloque B) y
+queda como contradicción ante los expertos (Bloque D).
+
+Dos requisitos del enunciado que es fácil incumplir y aquí quedan cubiertos:
+
+* `endpoint` debe ser la URL del subdominio del agente, no una ruta relativa
+  (§2.2, requisito obligatorio). Sale de ``ENDPOINT_PUBLICO``; si no está, se
+  deduce de la petición.
+* `tools` es una lista de **objetos** con ``name``, ``descripcion`` e
+  ``input_parameters``, no una lista de nombres.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from app.settings import Settings
+
+
+VERSION_FICHA = "0.1.0-mvp"
+
+# La única herramienta del sistema. Sus parámetros son los que el runtime
+# valida en el gateway antes de ejecutarla.
+TOOL_BUSCAR_CORPUS: dict[str, Any] = {
+    "name": "buscar_corpus",
+    "descripcion": (
+        "Recupera fragmentos de la base vectorial del corpus y devuelve su texto "
+        "literal junto con doc_id, chunk_id, fuente, pagina y score."
+    ),
+    "input_parameters": {
+        "query": "string",
+        "k_pool": "integer",
+        "k_contexto": "integer",
+    },
+}
+
+EJEMPLOS_RAG = [
+    "¿Que capacidades contraespaciales describe el corpus?",
+    "¿Que dinamicas territoriales documentan las fuentes sobre economias ilicitas?",
+    "¿Como se usa la inteligencia artificial en entornos militares segun los informes?",
+]
+
+
+def url_del_endpoint(settings: Settings, base_url: str) -> str:
+    """URL absoluta de `POST /chat`.
+
+    ``ENDPOINT_PUBLICO`` manda porque detrás del proxy de Coolify la petición
+    puede llegar con el host interno; `base_url` es solo el respaldo.
+    """
+    base = (settings.endpoint_publico or base_url).rstrip("/")
+    return f"{base}/chat"
+
+
+def construir_ficha(settings: Settings, base_url: str) -> dict[str, Any]:
+    return {
+        "agente": {
+            "nombre": "Ad Astra RAG",
+            "descripcion": (
+                "Responde preguntas sobre el corpus documental de los tres fenomenos "
+                "del reto. Un orquestador aplica seguridad y enrutamiento en una sola "
+                "decision y delega en un agente RAG que recupera evidencia y redacta "
+                "la respuesta citando sus fuentes."
+            ),
+            "version": VERSION_FICHA,
+            "endpoint": url_del_endpoint(settings, base_url),
+            "input_modes": ["application/json"],
+            "output_modes": ["application/json"],
+        },
+        "orquestador": {
+            "nombre": "Orquestador",
+            "descripcion": (
+                "Aplica las skills de seguridad y routing en una unica llamada al "
+                "modelo: decide ALLOW o BLOCK y si delega en el agente RAG o responde "
+                "una salida de control. No redacta la respuesta documental."
+            ),
+            "modelo": settings.modelo_agentes,
+            "proveedor": settings.model_provider,
+            "tools": [],
+        },
+        "subagentes": [
+            {
+                "id": "agente_rag",
+                "nombre": "Agente RAG",
+                "descripcion": (
+                    "Recupera evidencia del corpus mediante buscar_corpus y genera una "
+                    "respuesta sustentada unicamente en los fragmentos recuperados."
+                ),
+                "modelo": settings.modelo_agentes,
+                "proveedor": settings.model_provider,
+                "activado_por": "orquestador",
+                "ejemplos_de_activacion": list(EJEMPLOS_RAG),
+                "tools": [dict(TOOL_BUSCAR_CORPUS)],
+            }
+        ],
+    }

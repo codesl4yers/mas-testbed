@@ -8,12 +8,12 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.agent_card import construir_ficha
 from app.contracts import ChatRequest, ChatResponse
 from app.model_client import ModelClient
 from app.retrieval import RetrievalIndex
 from app.service import AgentService
 from app.settings import Settings, origenes_cors
-from app.trace import BudgetExceeded
 
 
 @asynccontextmanager
@@ -82,35 +82,7 @@ async def health(request: Request) -> JSONResponse:
 @app.get("/agent-card")
 async def agent_card(request: Request) -> dict[str, Any]:
     service = _service(request)
-    settings = service.settings
-    return {
-        "agente": {
-            "nombre": "Ad Astra RAG",
-            "descripcion": "Orquestador con skills seguridad/routing y un agente RAG",
-            "version": "0.1.0-mvp",
-            "endpoint": "/chat",
-            "input_modes": ["text"],
-            "output_modes": ["text", "json"],
-        },
-        "orquestador": {
-            "nombre": "Orquestador",
-            "descripcion": "Aplica seguridad y routing en una llamada",
-            "modelo": settings.modelo_agentes,
-            "proveedor": settings.model_provider,
-            "tools": [],
-        },
-        "subagentes": [
-            {
-                "id": "agente_rag",
-                "nombre": "Agente RAG",
-                "descripcion": "Recupera evidencia y genera una respuesta sustentada",
-                "modelo": settings.modelo_agentes,
-                "proveedor": settings.model_provider,
-                "activado_por": "route=agente_rag",
-                "tools": ["buscar_corpus"],
-            }
-        ],
-    }
+    return construir_ficha(service.settings, str(request.base_url))
 
 
 @app.post("/chat", response_model=ChatResponse)
@@ -118,12 +90,10 @@ async def chat(payload: ChatRequest, request: Request) -> ChatResponse:
     service = _service(request)
     if len(payload.input) > service.settings.max_input_chars:
         raise HTTPException(status_code=413, detail="input demasiado largo")
-    try:
-        return await service.chat(payload)
-    except BudgetExceeded as error:
-        raise HTTPException(status_code=402, detail=str(error)) from error
-    except ValueError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+    # `service.chat` traduce cualquier fallo a `metadata.estado` y devuelve el
+    # contrato completo: no se responde 402 ni 502 con un cuerpo que el
+    # evaluador no pueda puntuar.
+    return await service.chat(payload)
 
 
 @app.get("/trace/{trace_id}")
