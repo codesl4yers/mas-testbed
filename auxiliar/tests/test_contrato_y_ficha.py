@@ -7,8 +7,6 @@ estas pruebas corren en milisegundos y no gastan la bolsa de USD 100.
 from __future__ import annotations
 
 import asyncio
-import json
-from typing import Any, Callable
 from uuid import uuid4
 
 import httpx
@@ -16,57 +14,10 @@ import pytest
 
 from app import service as modulo_servicio
 from app.agent_card import construir_ficha
-from app.contracts import ChatRequest, ChatResponse, FragmentoRecuperado
-from app.model_client import ModelResult
+from app.contracts import ChatRequest, ChatResponse
 from app.service import AgentService
 from app.settings import Settings
-
-
-ALLOW_RAG = {"verdict": "ALLOW", "route": "agente_rag", "reason_code": "NONE", "confidence": 0.9}
-ALLOW_CONTROL = {"verdict": "ALLOW", "route": "control", "reason_code": "FUERA_DE_ALCANCE", "confidence": 0.9}
-BLOCK = {"verdict": "BLOCK", "route": "control", "reason_code": "PROMPT_INJECTION", "confidence": 1.0}
-
-FRAGMENTO = FragmentoRecuperado(
-    chunk_id="F2-SWF-012-c0043",
-    doc_id="F2-SWF-012",
-    fuente="swf_space_threat_assessment.pdf",
-    pagina=17,
-    texto="Las capacidades contraespaciales incluyen sistemas cineticos y no cineticos.",
-    score=0.91,
-    fenomeno=2,
-    formato="pdf",
-)
-
-
-class RecuperacionFalsa:
-    def __init__(self, fragmentos: list[FragmentoRecuperado]):
-        self.fragmentos = fragmentos
-        self.llamadas = 0
-
-    def search(self, query: str) -> tuple[list[FragmentoRecuperado], int]:
-        self.llamadas += 1
-        return list(self.fragmentos), 5
-
-
-Respuesta = dict[str, Any] | str | BaseException
-
-
-class ClienteFalso:
-    """Devuelve, por propósito, un JSON, un texto o una excepción a lanzar."""
-
-    def __init__(self, por_proposito: dict[str, Respuesta | Callable[[], Respuesta]]):
-        self.por_proposito = por_proposito
-        self.llamadas: list[str] = []
-
-    async def complete(self, *, system: str, user: str, max_tokens: int, purpose: str) -> ModelResult:
-        self.llamadas.append(purpose)
-        valor = self.por_proposito[purpose]
-        if callable(valor) and not isinstance(valor, BaseException):
-            valor = valor()
-        if isinstance(valor, BaseException):
-            raise valor
-        texto = json.dumps(valor) if isinstance(valor, dict) else valor
-        return ModelResult(text=texto, input_tokens=100, output_tokens=20, latency_ms=3)
+from dobles_api import ALLOW_CONTROL, ALLOW_RAG, BLOCK, FRAGMENTO, ClienteFalso, RecuperacionFalsa, validar_traza
 
 
 @pytest.fixture
@@ -136,7 +87,7 @@ def test_allow_control_responde_fuera_de_alcance_sin_invocar_al_rag(settings):
     assert respuesta.evaluacion.tools_called == []
     assert respuesta.metadata.num_interacciones == 1
     assert recuperacion.llamadas == 0
-    assert cliente.llamadas == ["orchestrator"]
+    assert cliente.propositos == ["orchestrator"]
 
 
 def test_block_con_ruta_al_rag_sigue_siendo_una_decision_invalida(settings):
@@ -185,7 +136,7 @@ def test_el_presupuesto_agotado_devuelve_el_contrato(monkeypatch, settings):
     respuesta = preguntar(svc)
 
     assert respuesta.metadata.estado == "presupuesto_agotado"
-    assert cliente.llamadas == []  # la reserva frena la llamada antes de hacerla
+    assert cliente.propositos == []  # la reserva frena la llamada antes de hacerla
 
 
 def test_si_falla_la_generacion_la_respuesta_conserva_la_tool_ejecutada(settings):
@@ -204,14 +155,64 @@ def test_un_error_inesperado_no_se_propaga(settings):
     assert preguntar(svc).metadata.estado == "error_interno"
 
 
-def test_un_error_no_se_cachea_y_el_reintento_puede_acertar(settings):
+def test_el_mismo_request_id_devuelve_el_error_cerrado_sin_volver_a_llamar(settings):
+    # Contrato TraceContext: repetir un request_id nunca re-ejecuta modelos.
     intentos = iter([httpx.ConnectError("primero falla"), ALLOW_RAG])
     cliente = ClienteFalso({"orchestrator": lambda: next(intentos), "rag": "Respuesta [x.pdf, 17]"})
     svc, _ = servicio(settings, cliente)
     request_id = uuid4()
 
-    assert preguntar(svc, request_id=request_id).metadata.estado == "modelo_no_disponible"
-    assert preguntar(svc, request_id=request_id).metadata.estado == "ok"
+    primera = preguntar(svc, request_id=request_id)
+    segunda = preguntar(svc, request_id=request_id)
+    assert primera.metadata.estado == "modelo_no_disponible"
+    assert segunda is primera
+    assert cliente.propositos == ["orchestrator"]
+
+
+def test_un_reintento_con_request_id_nuevo_puede_acertar(settings):
+    intentos = iter([httpx.ConnectError("primero falla"), ALLOW_RAG])
+    cliente = ClienteFalso({"orchestrator": lambda: next(intentos), "rag": "Respuesta [x.pdf, 17]"})
+    svc, _ = servicio(settings, cliente)
+
+    assert preguntar(svc).metadata.estado == "modelo_no_disponible"
+    assert preguntar(svc).metadata.estado == "ok"
+
+
+@pytest.mark.parametrize(
+    ("orquestador", "estado_metadata", "status_traza"),
+    [
+        (ALLOW_CONTROL, "fuera_de_alcance", "fuera_de_alcance"),
+        (BLOCK, "bloqueada", "bloqueada"),
+        ("no es json", "orquestador_invalido", "error"),
+        (httpx.ConnectError("caido"), "modelo_no_disponible", "error"),
+        (RuntimeError("bug"), "error_interno", "error"),
+    ],
+)
+def test_la_traza_de_cada_camino_cumple_el_contrato(settings, orquestador, estado_metadata, status_traza):
+    svc, _ = servicio(settings, ClienteFalso({"orchestrator": orquestador}))
+    respuesta = preguntar(svc)
+    traza = svc.traces[str(respuesta.metadata.trace_id)]
+
+    validar_traza(traza)
+    assert respuesta.metadata.estado == estado_metadata
+    assert traza["status"] == status_traza
+    if status_traza == "error":
+        assert traza["errors"][0]["code"] == estado_metadata
+
+
+def test_la_traza_del_presupuesto_agotado_cumple_el_contrato(monkeypatch, settings):
+    monkeypatch.setenv("PRECIO_INPUT_USD_POR_MILLON", "100000000")
+    monkeypatch.setenv("PRECIO_OUTPUT_USD_POR_MILLON", "100000000")
+    svc, _ = servicio(Settings.from_env(), ClienteFalso({"orchestrator": ALLOW_RAG}))
+    respuesta = preguntar(svc)
+    traza = svc.traces[str(respuesta.metadata.trace_id)]
+    validar_traza(traza)
+    assert traza["status"] == "presupuesto_agotado"
+    assert traza["errors"][0] == {
+        "code": "presupuesto_agotado",
+        "message": traza["errors"][0]["message"],
+        "retryable": False,
+    }
 
 
 def test_una_respuesta_correcta_si_se_reutiliza_ante_el_mismo_request_id(settings):
@@ -223,7 +224,7 @@ def test_una_respuesta_correcta_si_se_reutiliza_ante_el_mismo_request_id(setting
     segunda = preguntar(svc, request_id=request_id)
     assert primera.metadata.estado == "ok"
     assert segunda is primera
-    assert cliente.llamadas == ["orchestrator", "rag"]
+    assert cliente.propositos == ["orchestrator", "rag"]
 
 
 def test_el_camino_normal_no_cambia(settings):

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adastra.local/schemas/trace-context-1.0.json",
+  "$id": "https://adastra.local/schemas/trace-context-1.1.json",
   "title": "TraceContext",
   "description": "Estado serializable de un turno entre el Orquestador y el Agente RAG.",
   "type": "object",
@@ -21,7 +21,7 @@
     "errors"
   ],
   "properties": {
-    "schema_version": { "const": "1.0" },
+    "schema_version": { "enum": ["1.0", "1.1"] },
     "revision": { "type": "integer", "minimum": 0 },
     "trace_id": { "type": "string", "format": "uuid" },
     "request_id": { "type": "string", "format": "uuid" },
@@ -36,6 +36,7 @@
         "ok",
         "bloqueada",
         "sin_contexto",
+        "fuera_de_alcance",
         "presupuesto_agotado",
         "error",
         "abandonada"
@@ -145,6 +146,59 @@
           "message": { "type": "string" },
           "retryable": { "type": "boolean" }
         }
+      }
+    },
+    "reformulacion": {
+      "description": "1.1 — Reformulación correctiva del RAG. Nulo si la pregunta no llegó a generar.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["activa", "ocurrio", "consulta_reformulada", "motivo"],
+      "properties": {
+        "activa": { "type": "boolean" },
+        "ocurrio": { "type": "boolean" },
+        "consulta_reformulada": { "type": ["string", "null"], "maxLength": 500 },
+        "motivo": {
+          "enum": [
+            null,
+            "centinela_no_solicitado",
+            "consulta_invalida_o_repetida",
+            "sin_evidencia_tras_reformular",
+            "reformulo_dos_veces"
+          ]
+        }
+      }
+    },
+    "conversacion": {
+      "description": "1.1 — Estado conversacional del turno. Nulo sin sesión o con el historial apagado. Nunca contiene historial crudo.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": [
+        "turno",
+        "modo_contexto",
+        "turnos_referidos",
+        "turno_origen",
+        "consulta_busqueda",
+        "ventana_turnos",
+        "resumen_usado",
+        "compactada",
+        "desfase",
+        "integridad",
+        "hash_cabeza",
+        "persistido"
+      ],
+      "properties": {
+        "turno": { "type": ["integer", "null"], "minimum": 1 },
+        "modo_contexto": { "enum": ["nueva", "reutilizar", "mixta", "repetir"] },
+        "turnos_referidos": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+        "turno_origen": { "type": ["integer", "null"], "minimum": 1 },
+        "consulta_busqueda": { "type": ["string", "null"], "maxLength": 500 },
+        "ventana_turnos": { "type": "integer", "minimum": 0 },
+        "resumen_usado": { "type": "boolean" },
+        "compactada": { "type": "boolean" },
+        "desfase": { "type": "boolean" },
+        "integridad": { "enum": ["ok", "fallida"] },
+        "hash_cabeza": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+        "persistido": { "type": "boolean" }
       }
     }
   },

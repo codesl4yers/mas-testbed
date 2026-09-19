@@ -89,5 +89,113 @@
       "costo_usd": "0.000000",
       "modo_simulado": true
     }
+  },
+  "ok_con_sesion": {
+    "respuesta": "[MODO MVP SIMULADO] Se recuperaron fuentes pertinentes. Configura un proveedor compatible con OpenAI para generar la respuesta final.",
+    "evaluacion": {
+      "input": "¿Qué capacidades contraespaciales describe el corpus?",
+      "actual_output": "[MODO MVP SIMULADO] Se recuperaron fuentes pertinentes. Configura un proveedor compatible con OpenAI para generar la respuesta final.",
+      "retrieval_context": [
+        "Fragmento 1: las capacidades contraespaciales incluyen sistemas cineticos y no cineticos.",
+        "Fragmento 2: las capacidades contraespaciales incluyen sistemas cineticos y no cineticos."
+      ],
+      "tools_called": [
+        {
+          "name": "buscar_corpus",
+          "input_parameters": {
+            "query": "¿Qué capacidades contraespaciales describe el corpus?",
+            "k_pool": 200,
+            "k_contexto": 10
+          },
+          "output": "[{\"chunk_id\": \"F2-SWF-001-c0001\", \"doc_id\": \"F2-SWF-001\", \"fuente\": \"fuente_1.pdf\", \"pagina\": 1, \"score\": 0.89, \"fenomeno\": 2, \"formato\": \"pdf\"}, {\"chunk_id\": \"F1-AIINDEX-022-c0002\", \"doc_id\": \"F1-AIINDEX-022\", \"fuente\": \"fuente_2.pdf\", \"pagina\": 2, \"score\": 0.88, \"fenomeno\": 2, \"formato\": \"pdf\"}]"
+        }
+      ]
+    },
+    "metadata": {
+      "trace_id": "1d86cef9-c444-44bb-a139-4f2ee72950f0",
+      "request_id": "55555555-5555-4555-8555-555555555555",
+      "num_interacciones": 2,
+      "agentes_invocados": [
+        "orquestador",
+        "agente_rag"
+      ],
+      "tokens": {
+        "input": 110,
+        "output": 56,
+        "total": 166
+      },
+      "tokens_por_agente": [
+        {
+          "input": 14,
+          "output": 22,
+          "total": 36,
+          "agente": "orquestador",
+          "modelo_runtime_id": "mock-local"
+        },
+        {
+          "input": 96,
+          "output": 34,
+          "total": 130,
+          "agente": "agente_rag",
+          "modelo_runtime_id": "mock-local"
+        }
+      ],
+      "latencia_ms": 1,
+      "estado": "ok",
+      "costo_usd": "0.000000",
+      "modo_simulado": true,
+      "sesion": {
+        "turno": 1,
+        "hash": "ff7e1ea8281dec5d89e46a299f074550c6188df8dd10ab0a4d02e8548e912385",
+        "modo_contexto": "nueva",
+        "turnos_referidos": [],
+        "turno_origen": null,
+        "reformulada": false,
+        "compactada": false,
+        "desfase": false,
+        "persistido": true,
+        "sugerir_nuevo_chat": false
+      }
+    }
+  },
+  "repetida": {
+    "respuesta": "[MODO MVP SIMULADO] Se recuperaron fuentes pertinentes. Configura un proveedor compatible con OpenAI para generar la respuesta final.",
+    "evaluacion": {
+      "input": "¿qué capacidades contraespaciales describe el corpus",
+      "actual_output": "[MODO MVP SIMULADO] Se recuperaron fuentes pertinentes. Configura un proveedor compatible con OpenAI para generar la respuesta final.",
+      "retrieval_context": [
+        "Fragmento 1: las capacidades contraespaciales incluyen sistemas cineticos y no cineticos.",
+        "Fragmento 2: las capacidades contraespaciales incluyen sistemas cineticos y no cineticos."
+      ],
+      "tools_called": []
+    },
+    "metadata": {
+      "trace_id": "dabc251f-f2f8-4bd6-9bb6-deae381ffc2c",
+      "request_id": "66666666-6666-4666-8666-666666666666",
+      "num_interacciones": 0,
+      "agentes_invocados": [],
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "tokens_por_agente": [],
+      "latencia_ms": 0,
+      "estado": "ok",
+      "costo_usd": "0.000000",
+      "modo_simulado": true,
+      "sesion": {
+        "turno": 2,
+        "hash": "0348fdfd8b2fc681146da94e1a5c7c6985c8f544e6786ced95434e53dcc1d4fa",
+        "modo_contexto": "repetir",
+        "turnos_referidos": [],
+        "turno_origen": 1,
+        "reformulada": false,
+        "compactada": false,
+        "desfase": false,
+        "persistido": true,
+        "sugerir_nuevo_chat": false
+      }
+    }
   }
 }

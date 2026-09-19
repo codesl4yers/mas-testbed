@@ -1,4 +1,4 @@
-# Contrato `TraceContext` 1.0
+# Contrato `TraceContext` 1.1
 
 `TraceContext` es el estado mutable y canónico de **un turno** mientras la
 petición está activa. Vive en RAM del proceso, cruza las fronteras
@@ -53,6 +53,40 @@ adicionales: se intenta cerrar la traza y se devuelve un error trazable.
   `request_id` y enlaza `recovered_from` con la traza abandonada.
 - Una versión minor puede añadir campos opcionales. Quitar, renombrar o cambiar
   semántica requiere una versión mayor y un adaptador explícito.
+
+## Estados y errores
+
+`status` es un enum cerrado. El código específico de un fallo **no** va ahí:
+va en `errors[].code` y en `metadata.estado` de la respuesta ADL, que es texto
+libre.
+
+| Situación | `status` | `errors[].code` | `retryable` |
+|---|---|---|---|
+| Respuesta normal | `ok` | — | — |
+| Bloqueo de seguridad | `bloqueada` | — | — |
+| `ALLOW + control` (1.1) | `fuera_de_alcance` | — | — |
+| Sin evidencia | `sin_contexto` | — | — |
+| Reserva de costo rechazada | `presupuesto_agotado` | `presupuesto_agotado` | no |
+| JSON o decisión inválidos del Orquestador | `error` | `orquestador_invalido` | sí |
+| Proveedor caído o timeout | `error` | `modelo_no_disponible` | sí |
+| Cualquier otro fallo | `error` | `error_interno` | no |
+
+«Reintentable» significa con **otro** `request_id`: repetir el mismo devuelve la
+respuesta ya cerrada, error incluido.
+
+## Cambios en 1.1
+
+Versión menor: solo añade campos opcionales, y una traza 1.0 sigue validando.
+
+- `status` admite `fuera_de_alcance`.
+- `reformulacion`: si hubo reformulación correctiva del RAG, con qué consulta y,
+  si no llegó a reintentar, por qué (`motivo`). Nulo si la pregunta no llegó a
+  generar.
+- `conversacion`: estado conversacional del turno (modo de contexto, turnos
+  referidos, turno de origen de una repetición, integridad de la cadena HMAC).
+  Nulo sin sesión. **Nunca contiene historial crudo.**
+- `spans[].attempt` pasa a usarse: la segunda generación del RAG tras una
+  reformulación lleva `attempt: 2`.
 
 ## Invariantes
 

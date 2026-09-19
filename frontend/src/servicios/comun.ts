@@ -14,6 +14,8 @@ export interface OpcionesConsulta {
   alCambiarEstado: (estado: EstadoAgente) => void
   /** Identificador de la conversación; el backend lo guarda como `session_id`. */
   sesion?: string
+  /** Último hash de turno que devolvió el backend para esta conversación. */
+  hashPrevio?: string | null
   /** Con `false` los estados se emiten sin pausas (pruebas, movimiento reducido). */
   animar?: boolean
 }

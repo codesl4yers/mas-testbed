@@ -205,7 +205,7 @@ async function consultarAgente(
   pregunta: string,
   opciones: OpcionesConsulta,
 ): Promise<Mensaje> {
-  const { senal, alCambiarEstado, sesion, animar = true } = opciones
+  const { senal, alCambiarEstado, sesion, hashPrevio, animar = true } = opciones
 
   // El endpoint responde de una vez: los estados previos acompañan la espera.
   alCambiarEstado(
@@ -229,7 +229,13 @@ async function consultarAgente(
   try {
     respuesta = await enviarChat(
       endpoint,
-      { input: pregunta, request_id: uuid(), session_id: sesion ?? null },
+      {
+        input: pregunta,
+        request_id: uuid(),
+        session_id: sesion ?? null,
+        // Solo si el backend ya devolvió uno: sin historial, el campo no existe.
+        ...(hashPrevio ? { hash_turno_previo: hashPrevio } : {}),
+      },
       senal,
     )
   } finally {
