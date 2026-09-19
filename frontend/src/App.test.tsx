@@ -88,7 +88,7 @@ describe('App conectada al backend', () => {
     expect(within(hilo()).getByText('¿Qué dice el corpus sobre residuos en órbita baja?')).toBeInTheDocument()
 
     const llamadaChat = fetchSimulado.mock.calls.find(([url]) => String(url).endsWith('/chat'))
-    expect(llamadaChat?.[0]).toBe(`${ENDPOINT}/chat`)
+    expect(llamadaChat?.[0]).toBe(`${ENDPOINT}/informes/chat`)
     expect(JSON.parse(String(llamadaChat?.[1]?.body))).toMatchObject({
       input: '¿Qué dice el corpus sobre residuos en órbita baja?',
     })

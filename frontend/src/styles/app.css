@@ -447,6 +447,39 @@
   line-height: 1.62;
 }
 
+.mensaje__texto > * {
+  margin: 0;
+}
+
+.mensaje__texto h2,
+.mensaje__texto h3,
+.mensaje__texto h4 {
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.mensaje__texto h2 { font-size: 1.15rem; }
+.mensaje__texto h3 { font-size: 1.05rem; }
+.mensaje__texto h4 { font-size: 0.975rem; }
+
+.mensaje__texto ul,
+.mensaje__texto ol {
+  margin: 0;
+  padding-inline-start: 1.4rem;
+}
+
+.mensaje__texto li + li {
+  margin-top: var(--esp-1);
+}
+
+.mensaje__texto code {
+  padding: 0.08em 0.3em;
+  border: 1px solid var(--borde);
+  border-radius: 0.3rem;
+  background: var(--plano);
+  font-size: 0.9em;
+}
+
 .mensaje__texto--error {
   color: var(--critico-tinta);
 }

@@ -11,7 +11,7 @@ import {
 } from '../servicios/agente'
 import type { Adjunto, Conversacion, EstadoAgente, Fenomeno, Mensaje } from '../tipos'
 import { ESTADO_INACTIVO } from '../tipos'
-import { cuentaActual, pedirInforme, type TurnoGuardado } from '../servicios/informes'
+import { haySesionInforme, pedirInforme, type TurnoGuardado } from '../servicios/informes'
 import { mensajeDesde } from '../servicios/contrato'
 
 // `input` es obligatorio y de longitud minima 1 en el contrato: un turno que
@@ -142,7 +142,7 @@ export function useConversaciones({ persistir = false }: { persistir?: boolean }
       sesiones.current.clear()
       const vacia = conversacionVacia()
       setConversaciones([vacia]); setActivaId(vacia.id)
-      if (!cuentaActual()) return
+      if (!haySesionInforme()) return
       try {
         const listado = await (await pedirInforme('/conversaciones')).json() as { id: string; titulo: string; creada: number }[]
         const guardadas: Conversacion[] = await Promise.all(listado.map(async c => {
@@ -270,7 +270,7 @@ export function useConversaciones({ persistir = false }: { persistir?: boolean }
       controlador.current = ctrl
 
       const sesion = sesionDe(destino)
-      if (cuentaActual()) mutarActiva(destino, c => ({ ...c, sessionId: sesion.id }))
+      if (haySesionInforme()) mutarActiva(destino, c => ({ ...c, sessionId: sesion.id }))
       try {
         const respuesta = await ejecutarConsulta(pregunta || PREGUNTA_POR_DEFECTO, {
           senal: ctrl.signal,

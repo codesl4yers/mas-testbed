@@ -77,4 +77,19 @@ describe('Burbuja', () => {
     expect(screen.getByRole('button', { name: 'Una' })).toBeDisabled()
     expect(screen.queryByText(/escribe tu respuesta/)).not.toBeInTheDocument()
   })
+
+  it('formatea encabezados, énfasis, código y listas de la respuesta', () => {
+    const formateado: Mensaje = {
+      id: 'formato-1',
+      rol: 'agente',
+      texto: '# Resumen\n\n**Hallazgo principal** con `evidencia`.\n\n- Primer punto\n- Segundo punto',
+      creadoEn: Date.now(),
+    }
+    render(<Burbuja mensaje={formateado} alVerEnTablero={() => {}} />)
+
+    expect(screen.getByRole('heading', { name: 'Resumen' })).toBeInTheDocument()
+    expect(screen.getByText('Hallazgo principal').tagName).toBe('STRONG')
+    expect(screen.getByText('evidencia').tagName).toBe('CODE')
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  })
 })

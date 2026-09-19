@@ -7,7 +7,7 @@ import { DetalleVista } from './DetalleVista'
 import { VistaMaestra } from './VistaMaestra'
 import { VisualInforme } from '../informes/VisualInforme'
 import type { VisualInforme as Visual } from '../../servicios/informes'
-import { cuentaActual } from '../../servicios/informes'
+import { haySesionInforme } from '../../servicios/informes'
 
 interface Props {
   visuales?: Visual[]
@@ -54,7 +54,7 @@ export function Tablero({ ids, maestroId, alSeleccionarMaestro, alQuitar, alAnad
     <p>Datos recuperados de las fuentes. Cada visualización incluye su explicación y evidencia.</p>
     {visuales.map(v => <VisualInforme key={v.id} visual={v} />)}
   </section>
-  if (cuentaActual()) return <section className="informe-tablero" aria-label="Tablero de visualización">
+  if (haySesionInforme()) return <section className="informe-tablero" aria-label="Tablero de visualización">
     <h2>Tablero de la conversación</h2>
     <p>Aún no hay datos verificables para representar. Solicita una tabla, comparación, serie temporal o información geoespacial de las fuentes.</p>
   </section>

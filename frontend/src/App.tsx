@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Acceso } from './componentes/acceso/Acceso'
 import { PanelUsuarios } from './componentes/admin/PanelUsuarios'
 import { BarraSuperior } from './componentes/BarraSuperior'
@@ -84,6 +84,16 @@ function Escritorio({ sesion, preferencias, actualizar, restablecer }: PropsEscr
   // La maestra solo se recalcula cuando la que había deja de estar montada
   // —se quitó, o se cambió de conversación—: en ese caso manda la última.
   const tablero = activa.tablero
+  const visualesTablero = useMemo(() => {
+    const porId = new Map(
+      activa.mensajes.flatMap((mensaje) => mensaje.visuales ?? []).map((visual) => [visual.id, visual]),
+    )
+    return tablero.flatMap((id) => {
+      const visual = porId.get(id)
+      return visual ? [visual] : []
+    })
+  }, [activa.mensajes, tablero])
+
   useEffect(() => {
     setMaestroId((actual) =>
       actual && tablero.includes(actual) ? actual : (tablero[tablero.length - 1] ?? null),
@@ -181,6 +191,7 @@ function Escritorio({ sesion, preferencias, actualizar, restablecer }: PropsEscr
           {vista === 'tablero' && (
             <Tablero
               ids={activa.tablero}
+              visuales={visualesTablero}
               maestroId={maestroId}
               alSeleccionarMaestro={setMaestroId}
               alQuitar={quitarDelTablero}

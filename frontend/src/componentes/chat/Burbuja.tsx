@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { hora } from '../../lib/formato'
-import { descripcionCita, segmentarCitas } from '../../lib/citas'
 import { MAPA_CONJUNTOS } from '../../datos/conjuntos'
 import type { Mensaje } from '../../tipos'
 import { Icono } from '../ui/Icono'
 import { AdjuntosDelMensaje } from './Adjuntos'
-import { Fuentes, idDocumento, type PeticionResaltado } from './Fuentes'
+import { Fuentes, type PeticionResaltado } from './Fuentes'
 import { Metadata } from './Metadata'
 import { VisualInforme } from '../informes/VisualInforme'
+import { TextoFormateado } from './TextoFormateado'
 
 interface Props {
   mensaje: Mensaje
@@ -39,29 +39,14 @@ export function Burbuja({ mensaje, alVerEnTablero, alResponder }: Props) {
         )}
 
         <div className={`mensaje__texto ${mensaje.fallido ? 'mensaje__texto--error' : ''}`}>
-          {mensaje.texto.split('\n\n').map((parrafo, indice) => (
-            <p key={indice}>
-              {segmentarCitas(parrafo, mensaje.fuentes).map((segmento, posicion) =>
-                segmento.tipo === 'texto' ? (
-                  segmento.texto
-                ) : (
-                  <button
-                    key={posicion}
-                    type="button"
-                    className="cita"
-                    title={descripcionCita(segmento.fragmento)}
-                    aria-label={descripcionCita(segmento.fragmento)}
-                    aria-controls={idDocumento(idPanel, segmento.fragmento.doc_id)}
-                    onClick={() =>
-                      setResaltado({ chunkId: segmento.fragmento.chunk_id, sello: Date.now() })
-                    }
-                  >
-                    {segmento.texto}
-                  </button>
-                ),
-              )}
-            </p>
-          ))}
+          <TextoFormateado
+            texto={mensaje.texto}
+            fuentes={mensaje.fuentes}
+            idPanel={idPanel}
+            alSeleccionarCita={(fragmento) =>
+              setResaltado({ chunkId: fragmento.chunk_id, sello: Date.now() })
+            }
+          />
         </div>
 
         {mensaje.aclaracion && (
