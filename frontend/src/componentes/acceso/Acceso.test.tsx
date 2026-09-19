@@ -65,25 +65,29 @@ describe('Acceso', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/inactiva/i)
   })
 
-  it('el administrador entra con admin / 123 y ve el módulo de usuarios', async () => {
+  it('el administrador entra con admin / 123 y tiene la vista de usuarios', async () => {
     const usuario = montar()
 
     await entrarComo(usuario, 'admin', '123')
 
     expect(await screen.findByLabelText('Escribe tu pregunta a Orión')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Abrir el módulo de usuarios' })).toBeInTheDocument()
+    // Usuarios es una vista más, no una ventana: ocupa la pantalla del chat.
+    await usuario.click(screen.getByRole('radio', { name: 'Usuarios' }))
+    expect(screen.getByRole('heading', { name: 'Usuarios' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Escribe tu pregunta a Orión')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await screen.findByText('l.moreno')).toBeInTheDocument()
     expect(window.localStorage.getItem('adastra:token')).toBe('token-admin')
   })
 
-  it('un analista entra pero no ve el módulo de usuarios', async () => {
+  it('un usuario normal entra pero no tiene la vista de usuarios', async () => {
     const usuario = montar()
 
     await entrarComo(usuario, 'l.moreno', 'laura')
 
     expect(await screen.findByLabelText('Escribe tu pregunta a Orión')).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: 'Abrir el módulo de usuarios' }),
-    ).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Tablero/ })).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'Usuarios' })).not.toBeInTheDocument()
   })
 
   it('cerrar sesión devuelve a la pantalla de acceso y olvida el token', async () => {

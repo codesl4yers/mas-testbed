@@ -47,11 +47,15 @@ export interface Fragmento {
  * Perfil de una persona con acceso al asistente, tal como lo devuelve
  * `app/usuarios`. La contraseña nunca sale del servidor.
  */
-export type RolUsuario = 'admin' | 'analista'
+/** Interfaces principales. `usuarios` solo existe para el administrador. */
+export type Vista = 'chat' | 'tablero' | 'usuarios'
+
+/** Solo dos roles: el administrador y el usuario normal. */
+export type RolUsuario = 'admin' | 'usuario'
 
 export const ETIQUETA_ROL: Record<RolUsuario, string> = {
   admin: 'Administrador',
-  analista: 'Analista',
+  usuario: 'Usuario',
 }
 
 export type EstadoUsuario = 'activo' | 'inactivo'

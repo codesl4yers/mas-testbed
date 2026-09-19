@@ -2412,36 +2412,19 @@
   font-size: 0.8125rem;
 }
 
-/* --- Modulo de usuarios --------------------------------------------------- */
+/* --- Vista de usuarios ---------------------------------------------------- */
 
-.modal {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: grid;
-  place-items: center;
-  padding: var(--esp-4);
-}
-
-/* Dentro del modal el velo tapa toda la pantalla (también la barra) y queda
-   debajo de la caja: con su z-index de panel lateral la cubría, la dejaba
-   oscurecida y cualquier clic sobre ella cerraba el modal. */
-.modal > .velo {
-  inset: 0;
-  z-index: 0;
-}
-
-.modal__caja {
-  position: relative;
-  z-index: 1;
-  width: min(64rem, 100%);
-  max-height: min(46rem, 90dvh);
+.vistaUsuarios {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
-  /* Las tablas se desplazan dentro de su marco; la caja solo en vertical. */
+  /* Las tablas se desplazan dentro de su marco; la vista solo en vertical. */
   overflow-x: hidden;
-  border: 1px solid var(--borde);
-  border-radius: var(--radio-lg);
-  background: var(--plano);
+}
+
+.vistaUsuarios > .usuarios {
+  width: min(72rem, 100%);
+  margin-inline: auto;
 }
 
 .usuarios {
@@ -2555,6 +2538,9 @@
 }
 
 .tabla__marco {
+  /* Contiene a los `.solo-lectores` (absolutos) de la tabla: sin esto escapan
+     del desplazamiento y ensanchan la página. */
+  position: relative;
   max-height: 22rem;
   overflow: auto;
   border: 1px solid var(--borde);

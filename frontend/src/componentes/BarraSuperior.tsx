@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useEstadoConexion } from '../hooks/useEstadoConexion'
 import type { EstadoConexion } from '../servicios/agente'
-import { ETIQUETA_ROL, type Preferencias, type Usuario } from '../tipos'
+import { ETIQUETA_ROL, type Preferencias, type Usuario, type Vista } from '../tipos'
 import { PanelAccesibilidad } from './PanelAccesibilidad'
 import { Icono } from './ui/Icono'
 import { Segmentado } from './ui/Segmentado'
@@ -30,15 +30,13 @@ function describirConexion(estado: EstadoConexion): { rotulo: string; color: str
 interface Props {
   historialVisible: boolean
   alternarHistorial: () => void
-  vista: 'chat' | 'tablero'
-  alCambiarVista: (vista: 'chat' | 'tablero') => void
+  vista: Vista
+  alCambiarVista: (vista: Vista) => void
   numeroVistas: number
   preferencias: Preferencias
   actualizar: <C extends keyof Preferencias>(clave: C, valor: Preferencias[C]) => void
   restablecer: () => void
   usuario: Usuario
-  /** Solo el administrador lo recibe; sin él, el botón no se pinta. */
-  alAbrirUsuarios?: () => void
   alSalir: () => void
 }
 
@@ -52,7 +50,6 @@ export function BarraSuperior({
   actualizar,
   restablecer,
   usuario,
-  alAbrirUsuarios,
   alSalir,
 }: Props) {
   const [abierto, setAbierto] = useState(false)
@@ -85,13 +82,18 @@ export function BarraSuperior({
           valor={vista}
           alCambiar={alCambiarVista}
           opciones={[
-            { valor: 'chat', etiqueta: 'Conversación' },
+            { valor: 'chat', etiqueta: 'Conversación', icono: 'conversacion' },
             {
               valor: 'tablero',
+              icono: 'grafica',
               etiqueta: numeroVistas > 0 ? `Tablero · ${numeroVistas}` : 'Tablero',
               descripcion:
                 numeroVistas > 0 ? `Tablero, ${numeroVistas} vistas montadas` : 'Tablero, sin vistas',
             },
+            // La administración de usuarios solo existe para el administrador.
+            ...(usuario.rol === 'admin'
+              ? [{ valor: 'usuarios' as const, etiqueta: 'Usuarios', icono: 'personas' as const }]
+              : []),
           ]}
         />
       </div>
@@ -101,18 +103,6 @@ export function BarraSuperior({
           <span className="chip__punto" style={{ color: conexion.color }} />
           {conexion.rotulo}
         </span>
-
-        {alAbrirUsuarios && (
-          <button
-            type="button"
-            className={`btn ${'btn--peq'}`}
-            onClick={alAbrirUsuarios}
-            aria-label="Abrir el módulo de usuarios"
-          >
-            <Icono nombre="personas" tam={15} />
-            <span className="barra__textoBoton">Usuarios</span>
-          </button>
-        )}
 
         <span className="barra__usuario" title={`${usuario.nombre} · ${ETIQUETA_ROL[usuario.rol]}`}>
           <span className="barra__inicial" aria-hidden="true">

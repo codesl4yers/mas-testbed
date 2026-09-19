@@ -161,13 +161,21 @@ publica en **otro dominio** del mismo servidor, así que:
 
 La interfaz arranca en una pantalla de acceso y **no admite registro abierto**.
 El único usuario de fábrica es **`admin` / `123`** (se crea al arrancar si no
-existe). Los demás los da de alta un administrador desde el módulo *Usuarios*:
+existe). Hay dos roles: **`admin`** (Administrador) y **`usuario`** (normal).
+Los demás los da de alta un administrador desde la vista *Usuarios* (tercera
+pestaña de la barra, solo visible para el admin):
 
-- **a mano**, con usuario, nombre, correo, rol y contraseña inicial;
+- **a mano**, con usuario, nombre, correo, rol (obligatorio) y contraseña
+  inicial;
 - **en bloque**, descargando la plantilla `.xlsx` que genera el sistema
-  (`GET /usuarios/plantilla`, columnas `usuario · nombre · correo · rol ·
-  clave`), llenándola y subiéndola. El servidor valida cada fila y enseña los
-  avisos antes de confirmar; solo se dan de alta las filas sin problemas.
+  (`GET /usuarios/plantilla`: hoja `usuarios` solo con la cabecera `usuario ·
+  nombre · correo · rol · clave`, y un ejemplo en la hoja `instrucciones`),
+  llenándola y subiéndola. El servidor valida cada fila y enseña los avisos
+  antes de confirmar —«ya existe en el sistema», «repetido en el archivo
+  (línea N)», «falta el rol»…—; solo se dan de alta las filas sin problemas.
+
+Solo un administrador puede crear otro administrador. Una base creada con el
+antiguo rol `analista` se migra sola a `usuario` al arrancar.
 
 Cada usuario tiene un `id` (UUID) único y su propio historial de
 conversaciones (`GET/PUT/DELETE /conversaciones`): nadie ve el de otro.

@@ -17,7 +17,6 @@ function montar() {
       alCrear={alCrear}
       alAlternarEstado={alAlternarEstado}
       alRecargar={alRecargar}
-      alCerrar={() => {}}
     />,
   )
   return { alCrear, alAlternarEstado, alRecargar, usuario: userEvent.setup() }
@@ -39,8 +38,8 @@ const VALIDACION = {
   archivo: 'usuarios.xlsx',
   simulado: true,
   filas: [
-    { linea: 2, usuario: 'a.perez', nombre: 'Ana Pérez', correo: 'a@adastra.local', rol: 'analista', problemas: [] },
-    { linea: 3, usuario: '', nombre: 'Mala', correo: 'm@adastra.local', rol: 'analista', problemas: ['falta el usuario'] },
+    { linea: 2, usuario: 'a.perez', nombre: 'Ana Pérez', correo: 'a@adastra.local', rol: 'usuario', problemas: [] },
+    { linea: 3, usuario: '', nombre: 'Mala', correo: 'm@adastra.local', rol: 'usuario', problemas: ['falta el usuario'] },
   ],
   validas: 1,
   creados: [],
@@ -59,22 +58,37 @@ describe('PanelUsuarios', () => {
     await usuario.type(screen.getByLabelText('Usuario'), 'a.perez')
     await usuario.type(screen.getByLabelText('Nombre completo'), 'Ana Pérez')
     await usuario.type(screen.getByLabelText('Correo'), 'a.perez@adastra.local')
+    await usuario.selectOptions(screen.getByLabelText('Rol'), 'usuario')
     await usuario.type(screen.getByLabelText('Contraseña inicial'), 'secreta')
     await usuario.click(screen.getByRole('button', { name: /Añadir usuario/ }))
 
     expect(alCrear).toHaveBeenCalledWith(
-      expect.objectContaining({ usuario: 'a.perez', rol: 'analista', clave: 'secreta' }),
+      expect.objectContaining({ usuario: 'a.perez', rol: 'usuario', clave: 'secreta' }),
     )
     expect(await screen.findByText(/dado de alta/)).toBeInTheDocument()
   })
 
-  it('no deja crear sin contraseña ni repetir un usuario', async () => {
+  it('solo ofrece los roles Usuario y Administrador', () => {
+    simularBackend()
+    montar()
+
+    const opciones = [...(screen.getByLabelText('Rol') as HTMLSelectElement).options]
+    expect(opciones.filter((o) => !o.disabled).map((o) => o.text)).toEqual(['Usuario', 'Administrador'])
+  })
+
+  it('no deja crear sin rol, sin contraseña ni repetir un usuario', async () => {
     simularBackend()
     const { alCrear, usuario } = montar()
 
     await usuario.type(screen.getByLabelText('Usuario'), 'admin')
     await usuario.type(screen.getByLabelText('Nombre completo'), 'Otro')
     await usuario.type(screen.getByLabelText('Correo'), 'otro@adastra.local')
+    await usuario.type(screen.getByLabelText('Contraseña inicial'), 'abc')
+    await usuario.click(screen.getByRole('button', { name: /Añadir usuario/ }))
+    expect(screen.getByRole('alert')).toHaveTextContent(/rol/)
+
+    await usuario.selectOptions(screen.getByLabelText('Rol'), 'admin')
+    await usuario.clear(screen.getByLabelText('Contraseña inicial'))
     await usuario.click(screen.getByRole('button', { name: /Añadir usuario/ }))
     expect(screen.getByRole('alert')).toHaveTextContent(/contraseña/)
 

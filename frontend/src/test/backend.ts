@@ -69,16 +69,16 @@ interface Cuenta {
   clave: string
 }
 
-/** Padrón de partida: el admin de fábrica, una analista y una cuenta inactiva. */
+/** Padrón de partida: el admin de fábrica, un usuario normal y una cuenta inactiva. */
 export function padronInicial(): Cuenta[] {
   return [
     { perfil: ADMIN, clave: '123' },
     {
-      perfil: { ...ADMIN, id: '6b1f3c2a-0000-4000-8000-000000000002', usuario: 'l.moreno', nombre: 'Laura Moreno', correo: 'l.moreno@adastra.local', rol: 'analista' },
+      perfil: { ...ADMIN, id: '6b1f3c2a-0000-4000-8000-000000000002', usuario: 'l.moreno', nombre: 'Laura Moreno', correo: 'l.moreno@adastra.local', rol: 'usuario' },
       clave: 'laura',
     },
     {
-      perfil: { ...ADMIN, id: '6b1f3c2a-0000-4000-8000-000000000003', usuario: 'p.restrepo', nombre: 'Paula Restrepo', correo: 'p.restrepo@adastra.local', rol: 'analista', estado: 'inactivo' },
+      perfil: { ...ADMIN, id: '6b1f3c2a-0000-4000-8000-000000000003', usuario: 'p.restrepo', nombre: 'Paula Restrepo', correo: 'p.restrepo@adastra.local', rol: 'usuario', estado: 'inactivo' },
       clave: 'paula',
     },
   ]

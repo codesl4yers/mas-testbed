@@ -13,21 +13,23 @@ interface Props {
   alAlternarEstado: (usuario: Usuario) => Promise<void>
   /** Tras una importación, para traer las altas nuevas. */
   alRecargar: () => Promise<void>
-  alCerrar: () => void
 }
 
-const VACIO: AltaUsuario = { usuario: '', nombre: '', correo: '', rol: 'analista', clave: '' }
+/** El formulario arranca sin rol: se elige a propósito, sobre todo el de admin. */
+type Formulario = Omit<AltaUsuario, 'rol'> & { rol: RolUsuario | '' }
+
+const VACIO: Formulario = { usuario: '', nombre: '', correo: '', rol: '', clave: '' }
 
 function mensaje(error: unknown): string {
   return error instanceof Error ? error.message : 'No fue posible completar la operación.'
 }
 
 /**
- * Módulo de usuarios. Solo lo ve el administrador: no hay registro abierto, el
+ * Vista de usuarios. Solo la ve el administrador: no hay registro abierto, el
  * alta se hace aquí, una a una o subiendo la plantilla de Excel.
  */
-export function PanelUsuarios({ padron, actual, alCrear, alAlternarEstado, alRecargar, alCerrar }: Props) {
-  const [formulario, setFormulario] = useState<AltaUsuario>(VACIO)
+export function PanelUsuarios({ padron, actual, alCrear, alAlternarEstado, alRecargar }: Props) {
+  const [formulario, setFormulario] = useState<Formulario>(VACIO)
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
@@ -41,7 +43,7 @@ export function PanelUsuarios({ padron, actual, alCrear, alAlternarEstado, alRec
     )
   }, [padron, busqueda])
 
-  function cambiar<C extends keyof AltaUsuario>(campo: C, valor: AltaUsuario[C]) {
+  function cambiar<C extends keyof Formulario>(campo: C, valor: Formulario[C]) {
     setFormulario((previo) => ({ ...previo, [campo]: valor }))
     setError(null)
     setAviso(null)
@@ -49,14 +51,15 @@ export function PanelUsuarios({ padron, actual, alCrear, alAlternarEstado, alRec
 
   async function anadirUno(evento: React.FormEvent) {
     evento.preventDefault()
+    const { rol } = formulario
     const alta = {
       ...formulario,
       usuario: formulario.usuario.trim(),
       nombre: formulario.nombre.trim(),
       correo: formulario.correo.trim(),
     }
-    if (!alta.usuario || !alta.nombre || !alta.correo || !alta.clave) {
-      setError('Usuario, nombre, correo y contraseña son obligatorios.')
+    if (!alta.usuario || !alta.nombre || !alta.correo || !rol || !alta.clave) {
+      setError('Usuario, nombre, correo, rol y contraseña son obligatorios.')
       return
     }
     if (padron.some((u) => u.usuario.toLowerCase() === alta.usuario.toLowerCase())) {
@@ -65,7 +68,7 @@ export function PanelUsuarios({ padron, actual, alCrear, alAlternarEstado, alRec
     }
     setEnviando(true)
     try {
-      await alCrear(alta)
+      await alCrear({ ...alta, rol })
       setFormulario(VACIO)
       setAviso(`«${alta.usuario}» dado de alta. Entrégale su contraseña por un canal privado.`)
     } catch (fallo) {
@@ -97,9 +100,6 @@ export function PanelUsuarios({ padron, actual, alCrear, alAlternarEstado, alRec
             puede registrarse por su cuenta.
           </p>
         </div>
-        <button type="button" className="btn btn--fantasma btn--icono" onClick={alCerrar} aria-label="Cerrar el módulo de usuarios">
-          <Icono nombre="cerrar" />
-        </button>
       </header>
 
       <div className="usuarios__columnas">
@@ -140,10 +140,13 @@ export function PanelUsuarios({ padron, actual, alCrear, alAlternarEstado, alRec
             <select
               className="campo__control"
               value={formulario.rol}
-              onChange={(e) => cambiar('rol', e.target.value as RolUsuario)}
+              onChange={(e) => cambiar('rol', e.target.value as RolUsuario | '')}
             >
-              <option value="analista">Analista</option>
-              <option value="admin">Administrador</option>
+              <option value="" disabled>
+                Elige un rol…
+              </option>
+              <option value="usuario">{ETIQUETA_ROL.usuario}</option>
+              <option value="admin">{ETIQUETA_ROL.admin}</option>
             </select>
           </label>
 

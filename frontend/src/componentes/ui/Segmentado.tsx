@@ -1,10 +1,14 @@
 import { useId } from 'react'
+import { Icono, type NombreIcono } from './Icono'
 
 export interface OpcionSegmentada<T extends string | number> {
   valor: T
   etiqueta: string
   /** Etiqueta accesible cuando el texto visible es una abreviatura. */
   descripcion?: string
+  /** Con icono, la opción inactiva enseña solo el icono y su nombre aparece
+   *  como pista al pasar el ratón; la activa se despliega con el texto. */
+  icono?: NombreIcono
 }
 
 interface Props<T extends string | number> {
@@ -52,13 +56,24 @@ export function Segmentado<T extends string | number>({
             key={`${id}-${opcion.valor}`}
             type="button"
             role="radio"
-            className="segmentado__opcion"
+            className={`segmentado__opcion ${opcion.icono ? 'segmentado__opcion--icono' : ''}`}
             aria-checked={activa}
-            aria-label={opcion.descripcion}
+            // Con icono el texto puede estar oculto: el nombre accesible no.
+            aria-label={opcion.descripcion ?? (opcion.icono ? opcion.etiqueta : undefined)}
+            data-pista={opcion.icono && !activa ? opcion.etiqueta : undefined}
             tabIndex={activa || (indiceActual === -1 && indice === 0) ? 0 : -1}
             onClick={() => alCambiar(opcion.valor)}
           >
-            {opcion.etiqueta}
+            {opcion.icono ? (
+              <>
+                <Icono nombre={opcion.icono} tam={16} />
+                <span className="segmentado__texto" aria-hidden="true">
+                  {opcion.etiqueta}
+                </span>
+              </>
+            ) : (
+              opcion.etiqueta
+            )}
           </button>
         )
       })}

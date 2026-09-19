@@ -9,12 +9,13 @@ import { useConversaciones } from './hooks/useConversaciones'
 import { useMediaQuery } from './hooks/useMediaQuery'
 import { usePreferencias } from './hooks/usePreferencias'
 import { useSesion } from './hooks/useSesion'
+import type { Vista } from './tipos'
 import { configuracion } from './servicios/agente'
 
-/** Dos interfaces, nunca las dos a la vez: conversar y mirar los datos son
- *  dos momentos distintos, y partir la pantalla entre ambos le quitaba aire a
- *  los dos. El historial acompaña a las dos, plegable igual en cada una. */
-type Vista = 'chat' | 'tablero'
+/* Interfaces que nunca comparten pantalla: conversar y mirar los datos son
+ * dos momentos distintos, y partir la pantalla entre ambos le quitaba aire a
+ * los dos. El historial acompaña al chat y al tablero; la administración de
+ * usuarios (solo admin) ocupa la pantalla entera. */
 
 /**
  * Sin sesión no hay aplicación: el chat, el historial y el tablero solo
@@ -55,7 +56,6 @@ interface PropsEscritorio {
 
 function Escritorio({ sesion, preferencias, actualizar, restablecer }: PropsEscritorio) {
   const usuario = sesion.usuario!
-  const [usuariosAbierto, setUsuariosAbierto] = useState(false)
   const {
     conversaciones,
     activa,
@@ -109,7 +109,14 @@ function Escritorio({ sesion, preferencias, actualizar, restablecer }: PropsEscr
     [anadirAlTablero],
   )
 
-  const historialComoCajon = historialVisible && !esEscritorio
+  // Si deja de ser admin (o la vista llega por error), vuelve al chat.
+  useEffect(() => {
+    if (vista === 'usuarios' && !sesion.esAdmin) setVista('chat')
+  }, [vista, sesion.esAdmin])
+
+  // La vista de usuarios ocupa la pantalla entera: el historial es del chat.
+  const conHistorial = historialVisible && vista !== 'usuarios'
+  const historialComoCajon = conHistorial && !esEscritorio
 
   return (
     <div className="app">
@@ -127,35 +134,13 @@ function Escritorio({ sesion, preferencias, actualizar, restablecer }: PropsEscr
         actualizar={actualizar}
         restablecer={restablecer}
         usuario={usuario}
-        alAbrirUsuarios={sesion.esAdmin ? () => setUsuariosAbierto(true) : undefined}
         alSalir={sesion.cerrarSesion}
       />
 
-      {usuariosAbierto && sesion.esAdmin && (
-        <div className="modal" role="dialog" aria-modal="true" aria-label="Módulo de usuarios">
-          <button
-            type="button"
-            className="velo"
-            onClick={() => setUsuariosAbierto(false)}
-            aria-label="Cerrar el módulo de usuarios"
-          />
-          <div className="modal__caja scroll">
-            <PanelUsuarios
-              padron={sesion.padron}
-              actual={usuario}
-              alCrear={sesion.crearUsuario}
-              alAlternarEstado={sesion.alternarEstado}
-              alRecargar={sesion.recargarPadron}
-              alCerrar={() => setUsuariosAbierto(false)}
-            />
-          </div>
-        </div>
-      )}
-
       <div
-        className={`app__cuerpo ${historialVisible && esEscritorio ? 'app__cuerpo--conHistorial' : ''}`}
+        className={`app__cuerpo ${conHistorial && esEscritorio ? 'app__cuerpo--conHistorial' : ''}`}
       >
-        {historialVisible && (
+        {conHistorial && (
           <>
             {historialComoCajon && (
               <button
@@ -181,7 +166,7 @@ function Escritorio({ sesion, preferencias, actualizar, restablecer }: PropsEscr
         )}
 
         <main className="app__principal">
-          {vista === 'chat' ? (
+          {vista === 'chat' && (
             <PanelChat
               conversacion={activa}
               estado={estado}
@@ -189,7 +174,8 @@ function Escritorio({ sesion, preferencias, actualizar, restablecer }: PropsEscr
               alCancelar={cancelar}
               alVerEnTablero={verEnTablero}
             />
-          ) : (
+          )}
+          {vista === 'tablero' && (
             <Tablero
               ids={activa.tablero}
               maestroId={maestroId}
@@ -197,6 +183,17 @@ function Escritorio({ sesion, preferencias, actualizar, restablecer }: PropsEscr
               alQuitar={quitarDelTablero}
               alAnadir={anadirYMostrar}
             />
+          )}
+          {vista === 'usuarios' && sesion.esAdmin && (
+            <div className="vistaUsuarios scroll">
+              <PanelUsuarios
+                padron={sesion.padron}
+                actual={usuario}
+                alCrear={sesion.crearUsuario}
+                alAlternarEstado={sesion.alternarEstado}
+                alRecargar={sesion.recargarPadron}
+              />
+            </div>
           )}
         </main>
       </div>

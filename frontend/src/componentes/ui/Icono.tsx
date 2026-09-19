@@ -16,6 +16,9 @@ const TRAZOS: Record<string, React.ReactNode> = {
     </>
   ),
   mas: <path d="M12 5v14M5 12h14" />,
+  conversacion: (
+    <path d="M5.5 5h13a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3.5V17h-1a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" />
+  ),
   enviar: <path d="M4.5 12 20 4.5l-4 15.5-4.2-6.2L4.5 12Z" />,
   detener: <rect x="6.5" y="6.5" width="11" height="11" rx="2" />,
   buscar: (
