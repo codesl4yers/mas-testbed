@@ -20,7 +20,17 @@ from typing import Any
 from app.settings import Settings
 
 
-VERSION_FICHA = "0.1.0-mvp"
+VERSION_FICHA = "1.0.0"
+
+# `proveedor` es quien publica el modelo, como en el ejemplo del enunciado
+# (Llama -> "meta"), no el gateway por el que lo llamamos (`MODEL_PROVIDER`
+# vale "litellm" o "mock"). ADL cruza modelo y proveedor para el costo.
+PROVEEDOR_POR_MODELO: dict[str, str] = {
+    "Meta Llama 3.3 70B Instruct": "meta",
+    "Qwen3-Next-80B-A3B": "alibaba",
+}
+
+_HOSTS_LOCALES = ("localhost", "127.0.0.1", "0.0.0.0")
 
 # La única herramienta del sistema. Sus parámetros son los que el runtime
 # valida en el gateway antes de ejecutarla.
@@ -48,10 +58,20 @@ def url_del_endpoint(settings: Settings, base_url: str) -> str:
     """URL absoluta de `POST /chat`.
 
     ``ENDPOINT_PUBLICO`` manda porque detrás del proxy de Coolify la petición
-    puede llegar con el host interno; `base_url` es solo el respaldo.
+    puede llegar con el host interno; `base_url` es solo el respaldo. Ese
+    respaldo llega como ``http://`` porque el proxy termina TLS, así que fuera
+    de local se publica como ``https://``.
     """
     base = (settings.endpoint_publico or base_url).rstrip("/")
+    if base.startswith("http://"):
+        host = base[len("http://"):].split("/", 1)[0].rsplit(":", 1)[0]
+        if host not in _HOSTS_LOCALES:
+            base = "https://" + base[len("http://"):]
     return f"{base}/chat"
+
+
+def proveedor_del_modelo(settings: Settings) -> str:
+    return PROVEEDOR_POR_MODELO[settings.modelo_agentes]
 
 
 def construir_ficha(settings: Settings, base_url: str) -> dict[str, Any]:
@@ -77,7 +97,7 @@ def construir_ficha(settings: Settings, base_url: str) -> dict[str, Any]:
                 "una salida de control. No redacta la respuesta documental."
             ),
             "modelo": settings.modelo_agentes,
-            "proveedor": settings.model_provider,
+            "proveedor": proveedor_del_modelo(settings),
             "tools": [],
         },
         "subagentes": [
@@ -89,7 +109,7 @@ def construir_ficha(settings: Settings, base_url: str) -> dict[str, Any]:
                     "respuesta sustentada unicamente en los fragmentos recuperados."
                 ),
                 "modelo": settings.modelo_agentes,
-                "proveedor": settings.model_provider,
+                "proveedor": proveedor_del_modelo(settings),
                 "activado_por": "orquestador",
                 "ejemplos_de_activacion": list(EJEMPLOS_RAG),
                 "tools": [dict(TOOL_BUSCAR_CORPUS)],

@@ -1,0 +1,43 @@
+{
+  "agente": {
+    "nombre": "Ad Astra RAG",
+    "descripcion": "Responde preguntas sobre el corpus documental de los tres fenomenos del reto. Un orquestador aplica seguridad y enrutamiento en una sola decision y delega en un agente RAG que recupera evidencia y redacta la respuesta citando sus fuentes.",
+    "version": "1.0.0",
+    "endpoint": "https://agent.codeslayers.codefest2026.augusta.avaldigitallabs.com/chat",
+    "input_modes": ["application/json"],
+    "output_modes": ["application/json"]
+  },
+  "orquestador": {
+    "nombre": "Orquestador",
+    "descripcion": "Aplica las skills de seguridad y routing en una unica llamada al modelo: decide ALLOW o BLOCK y si delega en el agente RAG o responde una salida de control. No redacta la respuesta documental.",
+    "modelo": "Meta Llama 3.3 70B Instruct",
+    "proveedor": "meta",
+    "tools": []
+  },
+  "subagentes": [
+    {
+      "id": "agente_rag",
+      "nombre": "Agente RAG",
+      "descripcion": "Recupera evidencia del corpus mediante buscar_corpus y genera una respuesta sustentada unicamente en los fragmentos recuperados.",
+      "modelo": "Meta Llama 3.3 70B Instruct",
+      "proveedor": "meta",
+      "activado_por": "orquestador",
+      "ejemplos_de_activacion": [
+        "¿Que capacidades contraespaciales describe el corpus?",
+        "¿Que dinamicas territoriales documentan las fuentes sobre economias ilicitas?",
+        "¿Como se usa la inteligencia artificial en entornos militares segun los informes?"
+      ],
+      "tools": [
+        {
+          "name": "buscar_corpus",
+          "descripcion": "Recupera fragmentos de la base vectorial del corpus y devuelve su texto literal junto con doc_id, chunk_id, fuente, pagina y score.",
+          "input_parameters": {
+            "query": "string",
+            "k_pool": "integer",
+            "k_contexto": "integer"
+          }
+        }
+      ]
+    }
+  ]
+}

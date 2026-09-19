@@ -68,10 +68,50 @@ def test_las_tools_de_la_ficha_son_objetos_con_los_tres_campos(settings):
     assert rag["ejemplos_de_activacion"]
 
 
+def test_detras_del_proxy_el_endpoint_se_publica_con_https(settings):
+    ficha = construir_ficha(settings, "http://agent.ejemplo.com/")
+    assert ficha["agente"]["endpoint"] == "https://agent.ejemplo.com/chat"
+
+
+def test_en_local_el_endpoint_conserva_http(settings):
+    ficha = construir_ficha(settings, "http://127.0.0.1:8000/")
+    assert ficha["agente"]["endpoint"] == "http://127.0.0.1:8000/chat"
+
+
 def test_la_ficha_declara_el_mismo_modelo_que_corre(settings):
     ficha = construir_ficha(settings, "https://agent.ejemplo.com")
     assert ficha["orquestador"]["modelo"] == settings.modelo_agentes
     assert ficha["subagentes"][0]["modelo"] == settings.modelo_agentes
+
+
+@pytest.mark.parametrize(
+    ("modelo", "proveedor"),
+    [("Meta Llama 3.3 70B Instruct", "meta"), ("Qwen3-Next-80B-A3B", "alibaba")],
+)
+def test_el_proveedor_es_el_del_modelo_y_no_el_gateway(monkeypatch, settings, modelo, proveedor):
+    monkeypatch.setenv("MODELO_AGENTES", modelo)
+    ficha = construir_ficha(Settings.from_env(), "https://agent.ejemplo.com")
+    assert ficha["orquestador"]["proveedor"] == proveedor
+    assert ficha["subagentes"][0]["proveedor"] == proveedor
+
+
+def test_la_ficha_entregada_coincide_con_la_que_sirve_el_endpoint(monkeypatch, settings):
+    import json
+    from pathlib import Path
+
+    entregada = json.loads(
+        (Path(__file__).resolve().parents[2] / "agent_card.json").read_text(encoding="utf-8")
+    )
+    monkeypatch.setenv("ENDPOINT_PUBLICO", "https://agent.codeslayers.codefest2026.augusta.avaldigitallabs.com")
+    monkeypatch.setenv("MODELO_AGENTES", "Meta Llama 3.3 70B Instruct")
+    assert entregada == construir_ficha(Settings.from_env(), "http://10.0.0.5:8000/")
+
+
+def test_cada_modelo_admitido_tiene_proveedor():
+    from app.agent_card import PROVEEDOR_POR_MODELO
+    from app.settings import MODELOS_ADMITIDOS
+
+    assert set(MODELOS_ADMITIDOS) <= set(PROVEEDOR_POR_MODELO)
 
 
 # --- Ruta «fuera de alcance» ---------------------------------------------------
