@@ -6,6 +6,7 @@ import { PanelAccesibilidad } from './PanelAccesibilidad'
 import { Icono } from './ui/Icono'
 import { Segmentado } from './ui/Segmentado'
 import orionIcono from '../assets/orion-icono.png'
+import { Exportar } from './informes/Exportar'
 
 /** Rótulo, color y explicación del estado de la API del agente. */
 function describirConexion(estado: EstadoConexion): { rotulo: string; color: string; titulo: string } {
@@ -28,6 +29,9 @@ function describirConexion(estado: EstadoConexion): { rotulo: string; color: str
 }
 
 interface Props {
+  sessionId?: string
+  hastaTurno?: number
+  ocupado?: boolean
   historialVisible: boolean
   alternarHistorial: () => void
   vista: 'chat' | 'tablero'
@@ -39,6 +43,7 @@ interface Props {
 }
 
 export function BarraSuperior({
+  sessionId, hastaTurno = 0, ocupado = false,
   historialVisible,
   alternarHistorial,
   vista,
@@ -90,6 +95,7 @@ export function BarraSuperior({
       </div>
 
       <div className="barra__acciones">
+        <Exportar sessionId={sessionId} hastaTurno={hastaTurno} ocupado={ocupado} />
         <span className="chip barra__estado" title={conexion.titulo} role="status">
           <span className="chip__punto" style={{ color: conexion.color }} />
           {conexion.rotulo}

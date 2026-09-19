@@ -10,6 +10,8 @@ import {
 } from '../servicios/agente'
 import type { Adjunto, Conversacion, EstadoAgente, Fenomeno, Mensaje } from '../tipos'
 import { ESTADO_INACTIVO } from '../tipos'
+import { cuentaActual, pedirInforme, type TurnoGuardado } from '../servicios/informes'
+import { mensajeDesde } from '../servicios/contrato'
 
 // `input` es obligatorio y de longitud minima 1 en el contrato: un turno que
 // solo trae un archivo necesita decir algo, y esto es lo que diria el usuario.
@@ -71,6 +73,49 @@ export function useConversaciones() {
   )
 
   useEffect(() => () => controlador.current?.abort(), [])
+
+  useEffect(() => {
+    let revision = 0
+    const cargar = async () => {
+      const current = ++revision
+      controlador.current?.abort()
+      controlador.current = null
+      setEstado(ESTADO_INACTIVO)
+      sesiones.current.clear()
+      const vacia = conversacionVacia()
+      setConversaciones([vacia]); setActivaId(vacia.id)
+      if (!cuentaActual()) return
+      try {
+        const listado = await (await pedirInforme('/conversaciones')).json() as { id: string; titulo: string; creada: number }[]
+        const guardadas: Conversacion[] = await Promise.all(listado.map(async c => {
+          const detalle = await (await pedirInforme(`/conversaciones/${c.id}`)).json() as { turnos: TurnoGuardado[] }
+          const mensajes: Mensaje[] = detalle.turnos.flatMap(t => {
+            const fecha = Date.parse(t.fecha)
+            const respuesta = mensajeDesde(t.respuesta, `${c.id}-${t.orden}-a`, fecha)
+            return [
+              { id: `${c.id}-${t.orden}-u`, rol: 'usuario' as const, texto: t.pregunta, creadoEn: fecha, adjuntos: t.adjuntos },
+              { ...respuesta, visuales: t.composicion.visuales, notaVisual: t.composicion.nota, turnoGuardado: t.orden, conjuntos: t.composicion.visuales.map(v => v.id) },
+            ]
+          })
+          return { id: c.id, sessionId: c.id, titulo: c.titulo, actualizadaEn: c.creada*1000, fijada: false, fenomenos: [], mensajes, tablero: mensajes.flatMap(m => m.conjuntos ?? []) }
+        }))
+        if (current !== revision) return
+        for (const c of guardadas) sesiones.current.set(c.id, { id: c.id, hash: c.mensajes.at(-1)?.metadata?.sesion?.hash ?? null })
+        if (guardadas.length) {
+          setConversaciones(previas => {
+            const nuevas = previas.filter(c => c.mensajes.length > 0)
+            if (!nuevas.length) setActivaId(guardadas[0].id)
+            return [...nuevas, ...guardadas.filter(c => !nuevas.some(n => n.sessionId === c.sessionId))]
+          })
+        }
+      } catch {
+        if (current === revision) window.dispatchEvent(new CustomEvent('orion-informes-error', { detail: 'No se pudo recuperar el historial. Vuelve a iniciar sesión para reintentarlo.' }))
+      }
+    }
+    const listener = () => { void cargar() }
+    window.addEventListener('orion-cuenta', listener)
+    return () => { revision++; window.removeEventListener('orion-cuenta', listener) }
+  }, [])
 
   const mutarActiva = useCallback(
     (id: string, cambio: (c: Conversacion) => Conversacion) => {
@@ -166,6 +211,7 @@ export function useConversaciones() {
       controlador.current = ctrl
 
       const sesion = sesionDe(destino)
+      if (cuentaActual()) mutarActiva(destino, c => ({ ...c, sessionId: sesion.id }))
       try {
         const respuesta = await ejecutarConsulta(pregunta || PREGUNTA_POR_DEFECTO, {
           senal: ctrl.signal,

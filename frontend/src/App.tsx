@@ -6,6 +6,7 @@ import { Tablero } from './componentes/tablero/Tablero'
 import { useConversaciones } from './hooks/useConversaciones'
 import { useMediaQuery } from './hooks/useMediaQuery'
 import { usePreferencias } from './hooks/usePreferencias'
+import './styles/informes.css'
 
 /** Dos interfaces, nunca las dos a la vez: conversar y mirar los datos son
  *  dos momentos distintos, y partir la pantalla entre ambos le quitaba aire a
@@ -76,6 +77,9 @@ export default function App() {
       </a>
 
       <BarraSuperior
+        sessionId={activa.sessionId}
+        hastaTurno={Math.max(0, ...activa.mensajes.map(m => m.turnoGuardado ?? 0))}
+        ocupado={estado.fase !== 'inactivo'}
         historialVisible={historialVisible}
         alternarHistorial={() => setHistorialVisible((v) => !v)}
         vista={vista}
@@ -125,6 +129,7 @@ export default function App() {
             />
           ) : (
             <Tablero
+              visuales={activa.mensajes.flatMap(m => m.visuales ?? [])}
               ids={activa.tablero}
               maestroId={maestroId}
               alSeleccionarMaestro={setMaestroId}

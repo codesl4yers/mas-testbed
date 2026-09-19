@@ -5,8 +5,12 @@ import { ETIQUETA_FENOMENO, ETIQUETA_FENOMENO_CORTA } from '../../tipos'
 import { Icono } from '../ui/Icono'
 import { DetalleVista } from './DetalleVista'
 import { VistaMaestra } from './VistaMaestra'
+import { VisualInforme } from '../informes/VisualInforme'
+import type { VisualInforme as Visual } from '../../servicios/informes'
+import { cuentaActual } from '../../servicios/informes'
 
 interface Props {
+  visuales?: Visual[]
   ids: string[]
   maestroId: string | null
   alSeleccionarMaestro: (id: string) => void
@@ -22,7 +26,7 @@ const FENOMENOS: Fenomeno[] = [1, 2, 3]
  * explica esa misma vista. Las demás vistas montadas en la conversación
  * esperan en el selector superior, y cualquiera puede pasar a ser la maestra.
  */
-export function Tablero({ ids, maestroId, alSeleccionarMaestro, alQuitar, alAnadir }: Props) {
+export function Tablero({ ids, maestroId, alSeleccionarMaestro, alQuitar, alAnadir, visuales = [] }: Props) {
   const [filtro, setFiltro] = useState<Fenomeno | 'todos'>('todos')
   const [catalogoAbierto, setCatalogoAbierto] = useState(false)
 
@@ -44,6 +48,16 @@ export function Tablero({ ids, maestroId, alSeleccionarMaestro, alQuitar, alAnad
   const maestro = visibles.find((c) => c.id === maestroId) ?? visibles[0] ?? null
 
   const disponibles = CONJUNTOS_DEMO.filter((c) => !ids.includes(c.id))
+
+  if (visuales.length) return <section className="informe-tablero" aria-label="Tablero de visualización">
+    <h2>Tablero de la conversación</h2>
+    <p>Datos recuperados de las fuentes. Cada visualización incluye su explicación y evidencia.</p>
+    {visuales.map(v => <VisualInforme key={v.id} visual={v} />)}
+  </section>
+  if (cuentaActual()) return <section className="informe-tablero" aria-label="Tablero de visualización">
+    <h2>Tablero de la conversación</h2>
+    <p>Aún no hay datos verificables para representar. Solicita una tabla, comparación, serie temporal o información geoespacial de las fuentes.</p>
+  </section>
 
   return (
     <section className="tablero" id="tablero" aria-label="Tablero de visualización">

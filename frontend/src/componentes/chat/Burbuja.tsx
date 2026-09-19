@@ -7,6 +7,7 @@ import { Icono } from '../ui/Icono'
 import { AdjuntosDelMensaje } from './Adjuntos'
 import { Fuentes, type PeticionResaltado } from './Fuentes'
 import { Metadata } from './Metadata'
+import { VisualInforme } from '../informes/VisualInforme'
 
 interface Props {
   mensaje: Mensaje
@@ -69,12 +70,14 @@ export function Burbuja({ mensaje, alVerEnTablero }: Props) {
                 onClick={() => alVerEnTablero(id)}
               >
                 <Icono nombre="grafica" tam={14} />
-                {MAPA_CONJUNTOS[id]?.titulo ?? id}
+                {mensaje.visuales?.find(v => v.id === id)?.titulo ?? MAPA_CONJUNTOS[id]?.titulo ?? id}
               </button>
             ))}
           </div>
         )}
 
+        {mensaje.notaVisual && <p>{mensaje.notaVisual}</p>}
+        {mensaje.visuales?.map(visual => <VisualInforme key={visual.id} visual={visual} />)}
         {mensaje.fuentes && (
           <Fuentes fuentes={mensaje.fuentes} idPanel={idPanel} resaltado={resaltado} />
         )}

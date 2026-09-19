@@ -33,7 +33,7 @@ COPY auxiliar ./auxiliar
 COPY fragmentador.py ./
 
 RUN useradd --create-home --uid 10001 appuser \
-    && mkdir -p /datos /cache/huggingface \
+    && mkdir -p /datos /cache/huggingface /app/var \
     && chown -R appuser:appuser /app /cache/huggingface
 
 ENV RUTA_DATOS=/datos \

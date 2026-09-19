@@ -39,7 +39,7 @@ class ModelClient:
             "max_tokens": max_tokens,
             "temperature": 0,
         }
-        if purpose == "orchestrator":
+        if purpose in {"orchestrator", "composer"}:
             # LiteLLM traduce este contrato al proveedor. En Llama 3.3 evita
             # que el modelo responda la pregunta en prosa e ignore el routing.
             payload["response_format"] = {"type": "json_object"}
