@@ -5,7 +5,7 @@ import { MAPA_CONJUNTOS } from '../../datos/conjuntos'
 import type { Mensaje } from '../../tipos'
 import { Icono } from '../ui/Icono'
 import { AdjuntosDelMensaje } from './Adjuntos'
-import { Fuentes, type PeticionResaltado } from './Fuentes'
+import { Fuentes, idDocumento, type PeticionResaltado } from './Fuentes'
 import { Metadata } from './Metadata'
 
 interface Props {
@@ -50,7 +50,7 @@ export function Burbuja({ mensaje, alVerEnTablero, alResponder }: Props) {
                     className="cita"
                     title={descripcionCita(segmento.fragmento)}
                     aria-label={descripcionCita(segmento.fragmento)}
-                    aria-controls={`${idPanel}-${segmento.fragmento.chunk_id}`}
+                    aria-controls={idDocumento(idPanel, segmento.fragmento.doc_id)}
                     onClick={() =>
                       setResaltado({ chunkId: segmento.fragmento.chunk_id, sello: Date.now() })
                     }

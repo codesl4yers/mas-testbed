@@ -93,14 +93,20 @@ describe('App conectada al backend', () => {
       input: '¿Qué dice el corpus sobre residuos en órbita baja?',
     })
 
-    // Fuentes: doc_id visibles y detalle al desplegar.
-    const fuentes = within(hilo()).getByRole('button', { name: /2 fragmentos citados/ })
-    expect(fuentes).toHaveTextContent('F2-ESA-014 · F1-SIPRI-042')
+    // Documentos consultados: uno por fila, breve, con el archivo si existe.
+    const fuentes = within(hilo()).getByRole('button', { name: /2 documentos consultados/ })
+    expect(fuentes).toHaveTextContent('2 fragmentos')
     await usuario.click(fuentes)
-    expect(within(hilo()).getByText('ESA_space_environment_report_2025.pdf')).toBeInTheDocument()
-    expect(within(hilo()).getByText('F2-ESA-014-c0003')).toBeInTheDocument()
-    expect(within(hilo()).getByText('Fenómeno 2')).toBeInTheDocument()
-    expect(within(hilo()).getByText('PDF')).toBeInTheDocument()
+    const esa = within(hilo()).getByTitle('ESA_space_environment_report_2025.pdf · F2-ESA-014')
+    expect(esa).toHaveTextContent('ESA · Space environment report 2025')
+    const fila = esa.closest('li')!
+    expect(fila).toHaveTextContent('1 fragmento')
+    expect(fila).toHaveTextContent(/score \d\.\d\d/)
+    // El extracto y los identificadores internos ya no se listan.
+    expect(within(hilo()).queryByText('F2-ESA-014-c0003')).not.toBeInTheDocument()
+    expect(
+      await within(fila).findByRole('link', { name: /Abrir el archivo de ESA/ }),
+    ).toHaveAttribute('href', `${ENDPOINT}/documentos/F2-ESA-014`)
 
     // Metadata: tokens, costo, modo simulado y desglose por agente.
     const metadata = within(hilo()).getByRole('button', { name: /167 tokens/ })

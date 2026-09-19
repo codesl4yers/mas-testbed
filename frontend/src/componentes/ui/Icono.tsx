@@ -126,6 +126,12 @@ const TRAZOS: Record<string, React.ReactNode> = {
     </>
   ),
   flecha: <path d="M4.5 12h14m-5.5-5.5 5.5 5.5-5.5 5.5" />,
+  abrir: (
+    <>
+      <path d="M13.5 4.5h6v6M19.5 4.5l-8.5 8.5" />
+      <path d="M17.5 13.5v4a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h4" />
+    </>
+  ),
   destello: (
     <>
       <path d="M12 3.5 13.6 9 19 10.6 13.6 12.2 12 17.7 10.4 12.2 5 10.6 10.4 9 12 3.5Z" />

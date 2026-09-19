@@ -384,3 +384,31 @@ export async function ejecutarConsulta(
   if (config.modo === 'demo') return simularConsulta(pregunta, opciones)
   return consultarAgente(exigirEndpoint(config), pregunta, opciones)
 }
+
+/* --- Documentos originales del corpus ----------------------------------------- */
+
+/** Enlace para abrir el archivo de un documento citado (`GET /documentos/{doc_id}`). */
+export function urlDocumento(docId: string, config: Configuracion = configuracion()): string | null {
+  if (config.modo === 'demo' || !config.endpoint) return null
+  return `${config.endpoint}/documentos/${encodeURIComponent(docId)}`
+}
+
+/**
+ * Qué documentos se pueden abrir. Si la API no tiene los archivos montados, o
+ * no responde, ninguno: mejor no ofrecer el enlace que ofrecer uno roto.
+ */
+export async function documentosDisponibles(
+  docIds: string[],
+  config: Configuracion = configuracion(),
+): Promise<Record<string, boolean>> {
+  if (config.modo === 'demo' || !config.endpoint || docIds.length === 0) return {}
+  try {
+    const url = `${config.endpoint}/documentos?ids=${encodeURIComponent(docIds.join(','))}`
+    const respuesta = await fetch(url, { headers: { Accept: 'application/json' } })
+    if (!respuesta.ok) return {}
+    const cuerpo = (await respuesta.json()) as { documentos?: Record<string, boolean> }
+    return cuerpo.documentos ?? {}
+  } catch {
+    return {}
+  }
+}

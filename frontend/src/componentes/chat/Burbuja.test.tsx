@@ -34,11 +34,11 @@ describe('Burbuja', () => {
     })
     expect(cita).toHaveTextContent('[ESA_space_environment_report_2025.pdf, 12]')
 
-    // El panel de fuentes arranca plegado; la cita lo abre y resalta su fragmento.
-    expect(screen.queryByText('F2-ESA-014-c0003')).not.toBeInTheDocument()
+    // El panel de fuentes arranca plegado; la cita lo abre y resalta su documento.
+    expect(screen.queryByText('ESA · Space environment report 2025')).not.toBeInTheDocument()
     await usuario.click(cita)
 
-    const elemento = screen.getByText('F2-ESA-014-c0003').closest('li')
+    const elemento = screen.getByText('ESA · Space environment report 2025').closest('li')
     expect(elemento).toHaveClass('fuentes__item--resaltado')
     expect(elemento).toHaveFocus()
   })

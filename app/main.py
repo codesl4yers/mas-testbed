@@ -10,11 +10,12 @@ from uuid import uuid4
 
 from fastapi import FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.adjuntos import extraccion
 from app.agent_card import construir_ficha
 from app.contracts import ChatRequest, ChatResponse
+from app.documentos import CatalogoDocumentos, ruta_documentos
 from app.conversation.store import (
     MemorySessionStore,
     NullSessionStore,
@@ -88,8 +89,12 @@ async def lifespan(app: FastAPI):
     # El acceso va antes y aparte del índice: si FAISS no carga, se puede
     # seguir entrando y administrando usuarios.
     app.state.usuarios = abrir_usuarios()
+    app.state.documentos = CatalogoDocumentos(None, None)
     try:
         settings = Settings.from_env()
+        app.state.documentos = CatalogoDocumentos(
+            settings.ruta_datos / "metadata.jsonl", ruta_documentos()
+        )
         retrieval = RetrievalIndex(settings)
         retrieval.load()
         store, app.state.historial = await abrir_historial(settings)
@@ -161,6 +166,32 @@ async def health(request: Request) -> JSONResponse:
             "historial": getattr(request.app.state, "historial", HISTORIAL_APAGADO),
         }
     )
+
+
+@app.get("/documentos")
+async def documentos_disponibles(
+    request: Request, ids: str = Query(default="", max_length=2000)
+) -> dict[str, Any]:
+    """Qué documentos citados se pueden abrir, para no ofrecer enlaces rotos."""
+    catalogo: CatalogoDocumentos = request.app.state.documentos
+    pedidos = [i for i in dict.fromkeys(ids.split(",")) if i][:50]
+    disponibles = await asyncio.to_thread(catalogo.disponibles, pedidos)
+    return {"activo": catalogo.activo, "documentos": disponibles}
+
+
+@app.get("/documentos/{doc_id}")
+async def abrir_documento(doc_id: str, request: Request) -> FileResponse:
+    """El archivo original de un documento del corpus, para abrirlo en el navegador.
+
+    Es público como el resto de la API de lectura: un enlace no puede llevar
+    la cabecera Authorization, y el corpus es el material del reto.
+    """
+    catalogo: CatalogoDocumentos = request.app.state.documentos
+    archivo = await asyncio.to_thread(catalogo.archivo, doc_id)
+    if archivo is None:
+        raise HTTPException(status_code=404, detail="documento no disponible")
+    # inline: el PDF se abre en la pestaña en vez de descargarse.
+    return FileResponse(archivo, filename=archivo.name, content_disposition_type="inline")
 
 
 @app.get("/agent-card")

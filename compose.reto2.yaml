@@ -17,10 +17,14 @@ services:
       HISTORIAL_ALMACEN: memoria
       # Usuarios e historial por usuario: persisten en el volumen (ver compose.yaml).
       USUARIOS_DB: /home/appuser/usuarios.sqlite3
+      # Documentos originales para el enlace «abrir archivo» del panel de fuentes.
+      # Sin la carpeta, el panel muestra los documentos sin enlace.
+      RUTA_DOCUMENTOS: /documentos
     volumes:
       - ./base_vectorial/encoder_granite-embedding-311m-multilingual-r2:/datos:ro
       - hf-cache-reto2:/cache/huggingface
       - usuarios-reto2:/home/appuser
+      - ./base_documental:/documentos:ro
     restart: unless-stopped
 
 volumes:

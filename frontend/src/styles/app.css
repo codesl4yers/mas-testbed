@@ -1145,70 +1145,82 @@
 .fuentes__lista {
   display: flex;
   flex-direction: column;
-  gap: var(--esp-2);
-}
-
-.fuentes__item {
-  padding: var(--esp-3);
   border: 1px solid var(--borde);
-  border-left: 3px solid var(--marca);
   border-radius: var(--radio-md);
   background: var(--superficie);
+  overflow: hidden;
+}
+
+/* Una fila por documento: título, fragmentos, score y enlace al archivo. */
+.fuentes__item {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: var(--esp-2) var(--esp-3);
+  font-size: 0.8125rem;
+}
+
+.fuentes__item + .fuentes__item {
+  border-top: 1px solid var(--borde);
 }
 
 .fuentes__item--resaltado {
-  border-color: var(--borde-marca);
-  border-left-color: var(--marca);
   background: var(--marca-tenue);
+  box-shadow: inset 3px 0 0 var(--marca);
 }
 
-.fuentes__encabezado {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--esp-2);
-  margin-bottom: var(--esp-2);
-}
-
-.fuentes__score {
-  margin-left: auto;
-  color: var(--tinta-3);
+.fuentes__punto {
+  flex: 0 0 auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .fuentes__titulo {
-  font-size: 0.8125rem;
+  /* Se acorta con «…» antes que partir la fila: el nombre completo va en la pista. */
+  flex: 1 1 0;
+  min-width: 5rem;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.fuentes__extracto {
-  margin-top: 0.25rem;
-  font-size: 0.8125rem;
-  line-height: 1.55;
-  color: var(--tinta-2);
-}
-
-.fuentes__trazas {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--esp-3);
-  margin-top: var(--esp-3);
-  padding-top: var(--esp-2);
-  border-top: 1px dashed var(--borde);
+.fuentes__dato {
+  flex: 0 0 auto;
   color: var(--tinta-3);
+  font-size: 0.75rem;
+  white-space: nowrap;
 }
 
-.fuentes__trazas div {
-  display: flex;
-  gap: 0.375rem;
+.fuentes__abrir,
+.fuentes__sinArchivo {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-sm);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.fuentes__trazas dt::after {
-  content: ':';
+.fuentes__abrir {
+  color: var(--marca);
+  border-color: var(--borde-marca);
+  text-decoration: none;
 }
 
-.fuentes__trazas dd {
-  margin: 0;
-  color: var(--tinta-2);
+.fuentes__abrir:hover {
+  background: var(--marca-tenue);
+}
+
+.fuentes__sinArchivo {
+  color: var(--tinta-3);
+  border-style: dashed;
 }
 
 .metadata__dato {

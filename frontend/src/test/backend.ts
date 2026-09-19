@@ -151,7 +151,13 @@ export class CuentasSimuladas {
  * listo y `/chat` devuelve la respuesta OK; cada prueba puede redefinirlos.
  */
 export function simularBackend(
-  rutas: { health?: Manejador; chat?: Manejador; adjuntos?: Manejador; importar?: Manejador } = {},
+  rutas: {
+    health?: Manejador
+    chat?: Manejador
+    adjuntos?: Manejador
+    importar?: Manejador
+    documentos?: Manejador
+  } = {},
   cuentas: CuentasSimuladas = new CuentasSimuladas(),
 ) {
   const health = rutas.health ?? (() => json(SALUD_LISTA))
@@ -163,6 +169,12 @@ export function simularBackend(
     if (url.endsWith('/chat')) return chat(url, init)
     if (url.endsWith('/adjuntos')) return adjuntos(url, init)
     if (url.includes('/usuarios/importar') && rutas.importar) return rutas.importar(url, init)
+    if (url.includes('/documentos')) {
+      // Por defecto todos los documentos citados tienen su archivo.
+      if (rutas.documentos) return rutas.documentos(url, init)
+      const ids = (new URL(url).searchParams.get('ids') ?? '').split(',').filter(Boolean)
+      return json({ activo: true, documentos: Object.fromEntries(ids.map((id) => [id, true])) })
+    }
     const deCuentas = cuentas.responder(url, init)
     if (deCuentas) return deCuentas
     return json({ detail: 'Not Found' }, 404)
