@@ -1,89 +1,57 @@
-<mxfile host="app.diagrams.net" modified="2026-09-19T12:00:00.000Z" agent="Codex" version="24.7.17">
-  <diagram id="agentic-v1" name="Arquitectura agéntica">
-    <mxGraphModel dx="1800" dy="1100" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1800" pageHeight="1200" math="0" shadow="0">
+<mxfile host="app.diagrams.net" modified="2026-09-19T19:00:00.000Z" agent="Claude Code" version="24.7.17">
+  <diagram id="agentic-v3" name="Arquitectura agéntica">
+    <mxGraphModel dx="1300" dy="650" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="650" math="0" shadow="0">
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
-
-        <mxCell id="title" value="&lt;b&gt;Arquitectura agéntica — Reto 1&lt;/b&gt;&lt;br&gt;Dos agentes · un modelo por ejecución · TraceContext 1.0 · máximo USD 0,50 por turno" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=20;fontColor=#1f2937;" vertex="1" parent="1">
-          <mxGeometry x="40" y="20" width="1320" height="60" as="geometry"/>
+        <mxCell id="title" value="Arquitectura de agentes" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="40" y="10" width="600" height="50" as="geometry"/>
         </mxCell>
-
-        <mxCell id="client" value="&lt;b&gt;Cliente / Evaluador ADL&lt;/b&gt;&lt;br&gt;request_id + pregunta" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" vertex="1" parent="1">
-          <mxGeometry x="40" y="120" width="220" height="70" as="geometry"/>
+        <mxCell id="user" value="Usuario" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="40" y="200" width="140" height="60" as="geometry"/>
         </mxCell>
-        <mxCell id="api" value="&lt;b&gt;FastAPI · POST /chat&lt;/b&gt;&lt;br&gt;idempotencia · timeout · respuesta ADL" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;" vertex="1" parent="1">
-          <mxGeometry x="330" y="120" width="280" height="70" as="geometry"/>
+        <mxCell id="api" value="API /chat" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="230" y="200" width="140" height="60" as="geometry"/>
         </mxCell>
-        <mxCell id="pre" value="&lt;b&gt;Preharness determinista&lt;/b&gt;&lt;br&gt;normalizar · validar · crear TraceContext&lt;br&gt;0 llamadas LLM" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
-          <mxGeometry x="680" y="110" width="320" height="90" as="geometry"/>
+        <mxCell id="orch" value="Orquestador" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=2;fontSize=18;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="420" y="190" width="180" height="80" as="geometry"/>
         </mxCell>
-
-        <mxCell id="trace" value="&lt;b&gt;TraceContext 1.0 · estado runtime en RAM&lt;/b&gt;&lt;br&gt;modelo · decisión · spans · retrieval · respuesta&lt;br&gt;budget: spent + reserved ≤ USD 0,500000&lt;br&gt;checkpoint tras cada frontera" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;strokeWidth=2;fontSize=13;" vertex="1" parent="1">
-          <mxGeometry x="1080" y="100" width="390" height="110" as="geometry"/>
+        <mxCell id="rag" value="Agente RAG" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;fontSize=18;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="670" y="190" width="180" height="80" as="geometry"/>
         </mxCell>
-
-        <mxCell id="agent-zone" value="AGENTES" style="swimlane;html=1;startSize=30;rounded=1;fillColor=#f5f5f5;strokeColor=#666666;fontStyle=1;fontSize=14;" vertex="1" parent="1">
-          <mxGeometry x="300" y="280" width="940" height="500" as="geometry"/>
+        <mxCell id="tool" value="buscar_corpus" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="920" y="200" width="160" height="60" as="geometry"/>
         </mxCell>
-        <mxCell id="orch" value="&lt;b&gt;Agente Orquestador&lt;/b&gt;&lt;br&gt;mismo modelo · esfuerzo low&lt;br&gt;una decisión estructurada" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=2;fontSize=14;" vertex="1" parent="1">
-          <mxGeometry x="350" y="340" width="270" height="100" as="geometry"/>
+        <mxCell id="index" value="Índice FAISS" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="1130" y="185" width="130" height="90" as="geometry"/>
         </mxCell>
-        <mxCell id="skill-security" value="&lt;b&gt;Skill seguridad&lt;/b&gt;&lt;br&gt;ALLOW / BLOCK&lt;br&gt;códigos de razón" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="340" y="500" width="150" height="85" as="geometry"/>
+        <mxCell id="skill-sec" value="Seguridad" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="400" y="330" width="105" height="45" as="geometry"/>
         </mxCell>
-        <mxCell id="skill-routing" value="&lt;b&gt;Skill routing&lt;/b&gt;&lt;br&gt;agente_rag / control&lt;br&gt;sin tercer agente" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="510" y="500" width="150" height="85" as="geometry"/>
+        <mxCell id="skill-route" value="Routing" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="515" y="330" width="105" height="45" as="geometry"/>
         </mxCell>
-        <mxCell id="decision" value="&lt;b&gt;Decisión&lt;/b&gt;&lt;br&gt;BLOCK → salida segura&lt;br&gt;control → respuesta determinista&lt;br&gt;RAG → delegar" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="700" y="350" width="210" height="110" as="geometry"/>
+        <mxCell id="block" value="Bloqueo" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="440" y="100" width="140" height="50" as="geometry"/>
         </mxCell>
-        <mxCell id="rag" value="&lt;b&gt;Agente RAG&lt;/b&gt;&lt;br&gt;mismo modelo · esfuerzo medium/high&lt;br&gt;recupera con tools y genera con evidencia" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;fontSize=14;" vertex="1" parent="1">
-          <mxGeometry x="950" y="340" width="250" height="110" as="geometry"/>
+        <mxCell id="history" value="Historial" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="230" y="430" width="140" height="90" as="geometry"/>
         </mxCell>
-        <mxCell id="tools" value="&lt;b&gt;Tool Gateway · allowlist&lt;/b&gt;&lt;br&gt;buscar_corpus(query, k_pool=200,&lt;br&gt;k_context=10, max/doc=2)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="870" y="520" width="260" height="90" as="geometry"/>
+        <mxCell id="llm" value="LLM (LiteLLM)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="660" y="450" width="170" height="60" as="geometry"/>
         </mxCell>
-        <mxCell id="retrieval" value="&lt;b&gt;Recuperación determinista&lt;/b&gt;&lt;br&gt;Granite embeddings → FAISS&lt;br&gt;filtros · diversidad · contexto literal" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="850" y="650" width="300" height="90" as="geometry"/>
-        </mxCell>
-
-        <mxCell id="model-gateway" value="&lt;b&gt;Gateway de inferencia externo&lt;/b&gt;&lt;br&gt;MODELO_AGENTES selecciona exactamente uno:&lt;br&gt;• Meta Llama 3.3 70B Instruct&lt;br&gt;• Qwen3-Next-80B-A3B&lt;br&gt;runtime_id y proveedor por entorno" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=13;" vertex="1" parent="1">
-          <mxGeometry x="1320" y="330" width="360" height="150" as="geometry"/>
-        </mxCell>
-        <mxCell id="budget" value="&lt;b&gt;Guard de costo&lt;/b&gt;&lt;br&gt;reserva antes de llamar&lt;br&gt;maxTokens explícito&lt;br&gt;corte duro a USD 0,50" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="1360" y="540" width="250" height="100" as="geometry"/>
-        </mxCell>
-        <mxCell id="rag-data" value="&lt;b&gt;Storage RAG externo&lt;/b&gt;&lt;br&gt;index.faiss · metadata.jsonl&lt;br&gt;reporte_indice.json · sólo lectura" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="1320" y="690" width="300" height="100" as="geometry"/>
-        </mxCell>
-
-        <mxCell id="builder" value="&lt;b&gt;Validador + Response Builder&lt;/b&gt;&lt;br&gt;citas · contrato ADL · fallback&lt;br&gt;serializa sólo desde TraceContext" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;" vertex="1" parent="1">
-          <mxGeometry x="630" y="870" width="340" height="100" as="geometry"/>
-        </mxCell>
-        <mxCell id="postgres" value="&lt;b&gt;PostgreSQL durable&lt;/b&gt;&lt;br&gt;traza · spans · checkpoint&lt;br&gt;idempotencia y recuperación&lt;br&gt;no ensambla la respuesta activa" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="1080" y="850" width="310" height="130" as="geometry"/>
-        </mxCell>
-
-        <mxCell id="e1" edge="1" parent="1" source="client" target="api" value="HTTPS" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e2" edge="1" parent="1" source="api" target="pre" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e3" edge="1" parent="1" source="pre" target="trace" value="inicializa" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e4" edge="1" parent="1" source="pre" target="orch" value="consulta + estado" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e5" edge="1" parent="1" source="orch" target="skill-security" value="carga" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;strokeColor=#9673a6;endArrow=open;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e6" edge="1" parent="1" source="orch" target="skill-routing" value="carga" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;strokeColor=#9673a6;endArrow=open;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e7" edge="1" parent="1" source="orch" target="decision" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e8" edge="1" parent="1" source="decision" target="rag" value="ALLOW + RAG" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e9" edge="1" parent="1" source="rag" target="tools" value="tool call" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e10" edge="1" parent="1" source="tools" target="retrieval" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e11" edge="1" parent="1" source="retrieval" target="rag-data" value="lectura" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e12" edge="1" parent="1" source="orch" target="model-gateway" value="1 llamada" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;strokeColor=#d79b00;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e13" edge="1" parent="1" source="rag" target="model-gateway" value="generación" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;strokeColor=#d79b00;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e14" edge="1" parent="1" source="budget" target="model-gateway" value="autoriza" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;strokeColor=#b85450;endArrow=open;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e15" edge="1" parent="1" source="rag" target="builder" value="respuesta + evidencia" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e16" edge="1" parent="1" source="decision" target="builder" value="BLOCK / control" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e17" edge="1" parent="1" source="trace" target="postgres" value="checkpoints" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;strokeColor=#9673a6;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e18" edge="1" parent="1" source="trace" target="builder" value="estado final" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" ><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e19" edge="1" parent="1" source="builder" target="api" value="JSON ADL" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeWidth=2;strokeColor=#b85450;" ><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="user" target="api" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="api" target="orch" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="orch" target="rag" value="delega" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;fontSize=13;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="rag" target="tool" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="tool" target="index" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="orch" target="block" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#b85450;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e7" edge="1" parent="1" source="orch" target="skill-sec" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=none;strokeColor=#9673a6;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e8" edge="1" parent="1" source="orch" target="skill-route" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=none;strokeColor=#9673a6;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e9" edge="1" parent="1" source="api" target="history" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=block;startArrow=block;strokeColor=#9673a6;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="orch" target="llm" style="rounded=0;html=1;dashed=1;endArrow=block;strokeColor=#d6b656;exitX=1;exitY=1;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e11" edge="1" parent="1" source="rag" target="llm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=block;strokeColor=#d6b656;entryX=0.75;entryY=0;entryDx=0;entryDy=0;exitX=0.75;exitY=1;exitDx=0;exitDy=0;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e12" edge="1" parent="1" source="rag" target="user" value="respuesta" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeWidth=2;strokeColor=#82b366;fontSize=13;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="760" y="75"/><mxPoint x="110" y="75"/></Array></mxGeometry></mxCell>
       </root>
     </mxGraphModel>
   </diagram>
