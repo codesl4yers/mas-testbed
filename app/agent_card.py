@@ -47,6 +47,23 @@ TOOL_BUSCAR_CORPUS: dict[str, Any] = {
     },
 }
 
+# Herramienta del Orquestador. Se ejecuta antes de decidir el enrutamiento: un
+# turno que trae un archivo se enruta por lo que el archivo dice, no solo por la
+# frase del usuario. El OCR es la ultima opcion dentro de ella, no una tool aparte.
+TOOL_LEER_ADJUNTO: dict[str, Any] = {
+    "name": "leer_adjunto",
+    "descripcion": (
+        "Lee los archivos que el usuario adjunto al turno (pdf, docx, pptx e "
+        "imagenes) y devuelve su texto. Usa la capa de texto nativa del archivo "
+        "y recurre a OCR solo cuando no hay ninguna, como en una captura de "
+        "pantalla o un PDF escaneado."
+    ),
+    "input_parameters": {
+        "adjuntos": "array<string>",
+        "max_chars": "integer",
+    },
+}
+
 EJEMPLOS_RAG = [
     "¿Que capacidades contraespaciales describe el corpus?",
     "¿Que dinamicas territoriales documentan las fuentes sobre economias ilicitas?",
@@ -94,11 +111,12 @@ def construir_ficha(settings: Settings, base_url: str) -> dict[str, Any]:
             "descripcion": (
                 "Aplica las skills de seguridad y routing en una unica llamada al "
                 "modelo: decide ALLOW o BLOCK y si delega en el agente RAG o responde "
-                "una salida de control. No redacta la respuesta documental."
+                "una salida de control. No redacta la respuesta documental. Antes de "
+                "decidir lee los archivos adjuntos del turno con leer_adjunto."
             ),
             "modelo": settings.modelo_agentes,
             "proveedor": proveedor_del_modelo(settings),
-            "tools": [],
+            "tools": [dict(TOOL_LEER_ADJUNTO)],
         },
         "subagentes": [
             {

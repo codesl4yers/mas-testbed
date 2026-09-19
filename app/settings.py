@@ -113,6 +113,11 @@ class Settings:
     historial_retencion_dias: int = 7
     max_tokens_orquestador_contexto: int = 320
     max_tokens_compactacion: int = 350
+    # Adjuntos. El tope de bytes frena la subida antes de leerla entera; el de
+    # caracteres acota lo que llega al modelo, que es lo que cuesta dinero.
+    max_adjunto_bytes: int = 15 * 1024 * 1024
+    max_adjuntos_por_turno: int = 4
+    max_chars_adjunto: int = 12000
 
     @property
     def clave_hmac(self) -> bytes:
@@ -214,4 +219,7 @@ class Settings:
             historial_retencion_dias=_entero("HISTORIAL_RETENCION_DIAS", 7),
             max_tokens_orquestador_contexto=_entero("MAX_TOKENS_ORQUESTADOR_CONTEXTO", 320),
             max_tokens_compactacion=_entero("MAX_TOKENS_COMPACTACION", 350),
+            max_adjunto_bytes=_entero("MAX_ADJUNTO_BYTES", 15 * 1024 * 1024),
+            max_adjuntos_por_turno=_entero("MAX_ADJUNTOS_POR_TURNO", 4),
+            max_chars_adjunto=_entero("MAX_CHARS_ADJUNTO", 12000),
         )

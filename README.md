@@ -49,7 +49,8 @@ pip install -r requirements.txt
 ## MVP local del agente
 
 El backend de Etapa 2 expone `GET /health`, `GET /agent-card`, `POST /chat`,
-`GET /traces` y `GET /trace/{trace_id}`. Las rutas de trazas requieren
+`POST /adjuntos`, `GET /traces` y `GET /trace/{trace_id}`. Las rutas de trazas
+requieren
 `X-Admin-Token`; Docker Compose usa un valor local que debe reemplazarse fuera
 de desarrollo. Usa el
 índice existente de Etapa 1, mantiene `TraceContext` en memoria y ejecuta
@@ -76,6 +77,40 @@ curl -X POST http://localhost:8000/chat \
   -H "Content-Type: application/json" \
   -d '{"input":"¿Qué capacidades estratégicas describe el corpus?"}'
 ```
+
+### Adjuntos y OCR
+
+`POST /adjuntos` recibe un archivo (`multipart/form-data`, campo `archivo`),
+extrae su texto y devuelve un `adjunto_id`. Ese id viaja después en el campo
+`adjuntos` de `POST /chat`: el binario nunca entra en el cuerpo que puntúa el
+evaluador, y un turno sin adjuntos manda exactamente el mismo JSON que antes.
+
+Formatos: **pdf**, **docx**, **pptx** e imágenes. PDF e imágenes los leen los
+extractores de Etapa 1 (`auxiliar/extractores/`); Word y PowerPoint son nuevos
+(`app/adjuntos/`), porque el corpus del reto no traía ninguno.
+
+El OCR es la **última** opción, no la primera: se usa la capa de texto nativa
+del archivo y solo se reconocen píxeles cuando no hay ninguna —una captura de
+pantalla, o un PDF escaneado, donde el reconocimiento va página a página—. La
+respuesta declara el camino en `via` (`nativa`, `ocr`, `mixta` o `vacia`) y,
+cuando hubo OCR, su `confianza_ocr`.
+
+La tool `leer_adjunto` es del **Orquestador** y corre antes de enrutar: lo que
+diga el archivo puede ser justo lo que decide a qué agente va el turno. Queda
+declarada en `GET /agent-card` y registrada en `evaluacion.tools_called`.
+
+```bash
+curl -X POST http://localhost:8000/adjuntos -F "archivo=@captura.png"
+```
+
+```json
+{"adjunto_id": "8a9f…", "via": "ocr", "confianza_ocr": 82.4, "caracteres": 34}
+```
+
+Tesseract es un binario del sistema, no un paquete de Python. El `Dockerfile` lo
+instala con los idiomas `spa+eng+por`; en local hay que instalarlo aparte. Sin
+él un PDF con capa de texto se sigue leyendo, pero una captura se sube y sale
+vacía. `GET /health` lo declara en `config.ocr`.
 
 Para usar un endpoint generativo compatible con OpenAI, copia `.env.example`,
 configura `MODEL_PROVIDER`, `MODEL_API_BASE`, `MODEL_API_KEY`,

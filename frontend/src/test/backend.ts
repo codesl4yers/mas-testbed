@@ -26,6 +26,19 @@ export const SALUD_LISTA: SaludApi = {
 
 export const ENDPOINT = 'https://agent.equipo.codefest2026.test'
 
+/** `POST /adjuntos` de una captura que sí tenía texto reconocible. */
+export const ADJUNTO_OCR = {
+  adjunto_id: '3f6d1c4e-0c1a-4a6f-9c2f-6a1b2c3d4e5f',
+  nombre: 'captura.png',
+  formato: 'imagen',
+  via: 'ocr',
+  paginas: null,
+  caracteres: 34,
+  confianza_ocr: 82.4,
+  truncado: false,
+  errores: [],
+}
+
 export function json(cuerpo: unknown, status = 200): Response {
   return new Response(JSON.stringify(cuerpo), {
     status,
@@ -39,13 +52,17 @@ type Manejador = (url: string, init?: RequestInit) => Response | Promise<Respons
  * Sustituye `fetch` por un backend en memoria. Por defecto `/health` está
  * listo y `/chat` devuelve la respuesta OK; cada prueba puede redefinirlos.
  */
-export function simularBackend(rutas: { health?: Manejador; chat?: Manejador } = {}) {
+export function simularBackend(
+  rutas: { health?: Manejador; chat?: Manejador; adjuntos?: Manejador } = {},
+) {
   const health = rutas.health ?? (() => json(SALUD_LISTA))
   const chat = rutas.chat ?? (() => json(RESPUESTA_OK))
+  const adjuntos = rutas.adjuntos ?? (() => json(ADJUNTO_OCR, 201))
   const fetchSimulado = vi.fn(async (entrada: RequestInfo | URL, init?: RequestInit) => {
     const url = String(entrada)
     if (url.endsWith('/health')) return health(url, init)
     if (url.endsWith('/chat')) return chat(url, init)
+    if (url.endsWith('/adjuntos')) return adjuntos(url, init)
     return json({ detail: 'Not Found' }, 404)
   })
   vi.stubGlobal('fetch', fetchSimulado)

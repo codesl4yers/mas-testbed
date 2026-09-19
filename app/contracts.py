@@ -15,6 +15,10 @@ class ChatRequest(BaseModel):
     # Último hash de turno que conoce el frontend (plan §4.3). Solo sirve para
     # detectar desfase: ningún contenido del cliente entra jamás al contexto.
     hash_turno_previo: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    # Adjuntos ya subidos por `POST /adjuntos` y extraidos. Viajan como
+    # identificadores y no como contenido: el binario nunca entra al cuerpo que
+    # puntua el evaluador, y un id que ya caduco simplemente no aporta texto.
+    adjuntos: list[UUID] = Field(default_factory=list, max_length=8)
 
 
 class ToolLlamada(BaseModel):

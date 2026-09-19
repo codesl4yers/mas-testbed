@@ -8,8 +8,12 @@ import {
   nuevoId,
   uuid,
 } from '../servicios/agente'
-import type { Conversacion, EstadoAgente, Fenomeno, Mensaje } from '../tipos'
+import type { Adjunto, Conversacion, EstadoAgente, Fenomeno, Mensaje } from '../tipos'
 import { ESTADO_INACTIVO } from '../tipos'
+
+// `input` es obligatorio y de longitud minima 1 en el contrato: un turno que
+// solo trae un archivo necesita decir algo, y esto es lo que diria el usuario.
+const PREGUNTA_POR_DEFECTO = '¿Qué dice este archivo?'
 
 const ERROR_GENERICO =
   'No fue posible completar la consulta. Revisa la conexión con el endpoint del agente e inténtalo de nuevo.'
@@ -137,9 +141,10 @@ export function useConversaciones() {
   )
 
   const enviar = useCallback(
-    async (texto: string) => {
+    async (texto: string, adjuntos: Adjunto[] = []) => {
       const pregunta = texto.trim()
-      if (!pregunta || estado.fase !== 'inactivo') return
+      // Con un archivo delante, el turno puede ser solo el archivo.
+      if ((!pregunta && adjuntos.length === 0) || estado.fase !== 'inactivo') return
 
       const destino = activaId
       const mensajeUsuario: Mensaje = {
@@ -147,11 +152,12 @@ export function useConversaciones() {
         rol: 'usuario',
         texto: pregunta,
         creadoEn: Date.now(),
+        ...(adjuntos.length > 0 ? { adjuntos } : {}),
       }
 
       mutarActiva(destino, (c) => ({
         ...c,
-        titulo: c.mensajes.length === 0 ? tituloDesde(pregunta) : c.titulo,
+        titulo: c.mensajes.length === 0 ? tituloDesde(pregunta || adjuntos[0].nombre) : c.titulo,
         actualizadaEn: Date.now(),
         mensajes: [...c.mensajes, mensajeUsuario],
       }))
@@ -161,12 +167,13 @@ export function useConversaciones() {
 
       const sesion = sesionDe(destino)
       try {
-        const respuesta = await ejecutarConsulta(pregunta, {
+        const respuesta = await ejecutarConsulta(pregunta || PREGUNTA_POR_DEFECTO, {
           senal: ctrl.signal,
           alCambiarEstado: setEstado,
           sesion: sesion.id,
           hashPrevio: sesion.hash,
           animar: !movimientoReducido(),
+          adjuntos: adjuntos.map((a) => a.adjunto_id),
         })
         // Gana el servidor: se adopta su cabeza aunque no coincida con la
         // enviada. Una petición fallida no llega aquí y no toca el hash.

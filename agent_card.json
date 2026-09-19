@@ -9,10 +9,19 @@
   },
   "orquestador": {
     "nombre": "Orquestador",
-    "descripcion": "Aplica las skills de seguridad y routing en una unica llamada al modelo: decide ALLOW o BLOCK y si delega en el agente RAG o responde una salida de control. No redacta la respuesta documental.",
+    "descripcion": "Aplica las skills de seguridad y routing en una unica llamada al modelo: decide ALLOW o BLOCK y si delega en el agente RAG o responde una salida de control. No redacta la respuesta documental. Antes de decidir lee los archivos adjuntos del turno con leer_adjunto.",
     "modelo": "Meta Llama 3.3 70B Instruct",
     "proveedor": "meta",
-    "tools": []
+    "tools": [
+      {
+        "name": "leer_adjunto",
+        "descripcion": "Lee los archivos que el usuario adjunto al turno (pdf, docx, pptx e imagenes) y devuelve su texto. Usa la capa de texto nativa del archivo y recurre a OCR solo cuando no hay ninguna, como en una captura de pantalla o un PDF escaneado.",
+        "input_parameters": {
+          "adjuntos": "array<string>",
+          "max_chars": "integer"
+        }
+      }
+    ]
   },
   "subagentes": [
     {

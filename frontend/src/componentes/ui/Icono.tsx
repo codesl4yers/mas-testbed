@@ -112,6 +112,22 @@ const TRAZOS: Record<string, React.ReactNode> = {
       <path d="M12 7v5.2l3.4 2" />
     </>
   ),
+  clip: (
+    <path d="M17.5 9.5 10 17a3.5 3.5 0 0 1-5-5l7.8-7.8a2.5 2.5 0 0 1 3.6 3.6l-7.8 7.8a1.5 1.5 0 0 1-2.1-2.1l7.1-7.1" />
+  ),
+  imagen: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <circle cx="9" cy="10" r="1.6" />
+      <path d="m4.5 17.5 4.7-4.3 3 2.6 3.1-2.9 4.2 3.9" />
+    </>
+  ),
+  ojo: (
+    <>
+      <path d="M2.8 12S6.5 5.8 12 5.8 21.2 12 21.2 12 17.5 18.2 12 18.2 2.8 12 2.8 12Z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </>
+  ),
 }
 
 export type NombreIcono = keyof typeof TRAZOS

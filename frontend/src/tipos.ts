@@ -41,6 +41,45 @@ export interface Fragmento {
   texto: string
 }
 
+/** Como se obtuvo el texto de un adjunto. `ocr` es texto reconocido de pixeles. */
+export type ViaAdjunto = 'nativa' | 'ocr' | 'mixta' | 'vacia'
+
+export const ETIQUETA_VIA: Record<ViaAdjunto, string> = {
+  nativa: 'texto del archivo',
+  ocr: 'texto reconocido (OCR)',
+  mixta: 'texto del archivo + OCR',
+  vacia: 'sin texto legible',
+}
+
+/**
+ * Archivo que el usuario adjunto al turno, ya leido por el backend.
+ * Reproduce el `resumen()` de `app/adjuntos/modelos.py`: nunca lleva el texto
+ * completo, que solo viaja del backend al modelo.
+ */
+export interface Adjunto {
+  adjunto_id: string
+  nombre: string
+  formato: string
+  via: ViaAdjunto
+  paginas?: number | null
+  caracteres: number
+  confianza_ocr?: number | null
+  truncado: boolean
+  errores: string[]
+}
+
+/** Un adjunto mientras esta en vuelo hacia `POST /adjuntos`. */
+export interface AdjuntoEnCurso {
+  id: string
+  nombre: string
+  tamano: number
+  /** Objeto URL de la miniatura; solo para imagenes. */
+  miniatura?: string
+  estado: 'subiendo' | 'listo' | 'error'
+  resultado?: Adjunto
+  error?: string
+}
+
 export interface TokensAgente {
   agente: string
   modelo: string
@@ -96,6 +135,8 @@ export interface Mensaje {
   metadata?: MetadataRespuesta
   /** Identificadores de los conjuntos que la respuesta envió al tablero. */
   conjuntos?: string[]
+  /** Archivos que el usuario adjuntó a este turno. */
+  adjuntos?: Adjunto[]
   fallido?: boolean
 }
 

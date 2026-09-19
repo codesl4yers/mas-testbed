@@ -30,6 +30,13 @@ if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {}
 }
 
+// Tampoco implementa los object URL, que el redactor usa para la miniatura
+// del archivo adjunto antes de subirlo.
+if (typeof URL.createObjectURL === 'undefined') {
+  URL.createObjectURL = vi.fn(() => `blob:simulado/${Math.random().toString(16).slice(2)}`)
+  URL.revokeObjectURL = vi.fn()
+}
+
 if (typeof window.ResizeObserver === 'undefined') {
   window.ResizeObserver = class {
     observe() {}
