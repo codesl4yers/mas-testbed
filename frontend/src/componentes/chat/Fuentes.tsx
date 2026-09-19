@@ -1,10 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Fragmento } from '../../tipos'
 import { ETIQUETA_FENOMENO_CORTA } from '../../tipos'
 import { Icono } from '../ui/Icono'
 
+/** Fragmento que una cita en línea pidió abrir. El sello permite repetir el
+ *  salto cuando se vuelve a pulsar la misma cita. */
+export interface PeticionResaltado {
+  chunkId: string
+  sello: number
+}
+
 interface Props {
   fuentes: Fragmento[]
+  /** Identificador estable para enlazar la cita con el elemento del panel. */
+  idPanel: string
+  resaltado?: PeticionResaltado | null
 }
 
 /**
@@ -12,8 +22,23 @@ interface Props {
  * fragmentos que la sustentan, con doc_id y chunk_id visibles: es el requisito
  * de trazabilidad de la Sección 3.3 llevado a la conversación.
  */
-export function Fuentes({ fuentes }: Props) {
+export function Fuentes({ fuentes, idPanel, resaltado }: Props) {
   const [abierto, setAbierto] = useState(false)
+  const elementos = useRef(new Map<string, HTMLLIElement>())
+
+  // Una cita pulsada abre el panel y lleva el foco a su fragmento.
+  useEffect(() => {
+    if (!resaltado) return
+    setAbierto(true)
+  }, [resaltado])
+
+  useEffect(() => {
+    if (!abierto || !resaltado) return
+    const nodo = elementos.current.get(resaltado.chunkId)
+    if (!nodo) return
+    nodo.scrollIntoView({ block: 'nearest' })
+    nodo.focus({ preventScroll: true })
+  }, [abierto, resaltado])
 
   if (fuentes.length === 0) return null
 
@@ -24,6 +49,7 @@ export function Fuentes({ fuentes }: Props) {
         className="fuentes__disparador"
         onClick={() => setAbierto((v) => !v)}
         aria-expanded={abierto}
+        aria-controls={idPanel}
       >
         <Icono nombre="chevron" tam={14} className={abierto ? 'girado' : undefined} />
         <Icono nombre="documento" tam={15} />
@@ -34,9 +60,20 @@ export function Fuentes({ fuentes }: Props) {
       </button>
 
       {abierto && (
-        <ul className="fuentes__lista">
+        <ul className="fuentes__lista" id={idPanel}>
           {fuentes.map((fragmento) => (
-            <li key={fragmento.chunk_id} className="fuentes__item">
+            <li
+              key={fragmento.chunk_id}
+              id={`${idPanel}-${fragmento.chunk_id}`}
+              className={`fuentes__item ${
+                resaltado?.chunkId === fragmento.chunk_id ? 'fuentes__item--resaltado' : ''
+              }`}
+              tabIndex={-1}
+              ref={(nodo) => {
+                if (nodo) elementos.current.set(fragmento.chunk_id, nodo)
+                else elementos.current.delete(fragmento.chunk_id)
+              }}
+            >
               <div className="fuentes__encabezado">
                 {fragmento.fenomeno !== undefined && (
                   <span
