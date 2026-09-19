@@ -27,7 +27,7 @@ reranker son encoder-only, comprobado en código antes de cargar los pesos.
 | **Cobertura** | 1818 de 1826 documentos con vectores (los 8 huecos son conocidos y legítimos) |
 | **Métricas del reto** | **F1@3** = 0,253 de 0,799 alcanzable · **NDCG@10** = 0,200 |
 | **Ground truth interno** | 50 consultas etiquetadas a mano × 5 fragmentos (`auxiliar/ground/`) |
-| **Pruebas** | 759, `python -m pytest` |
+| **Pruebas** | 802, `python -m pytest` |
 
 Las dos métricas están medidas contra el ground truth interno del equipo. **El techo de F1@3 sobre ese conjunto es 0,7989**, no 1,0:
 casi todas sus consultas marcan 4 o 5 documentos relevantes y el entregable solo
@@ -148,6 +148,9 @@ fragmento se trunca, sale con código 1 y no escribe resultados.
 | `--top-fragmentos` | Fragmentos por consulta, para NDCG@10 (10). `0` los apaga. |
 | `--reranker` | Reordena el top-k con el cross-encoder. **+50 % de F1@3 y +63 % de NDCG@10**; es la corrida de entrega. |
 | `--reranker-con-contexto` | El reranker puntúa dos veces: con breadcrumb para el top-3 de documentos, sin él para el top-10 de fragmentos. |
+| `--candidatos-reranker` | Tope después de deduplicar y antes del cross-encoder; permite recuperar un `k` mayor sin rerankearlo entero. Experimental y apagado por defecto. |
+| `--excluir-no-respuesta` | Quita del pool, antes del reranker, índices con guías de puntos y listas de referencias. **Apagado: neutro en F1@3 y NDCG@10, −2,3 % de pares** ([medición](docs/decisiones/filtro-y-variantes-sin-gpu.md)). |
+| `--max-fragmentos-por-documento` | Limita la concentración documental solo en el pool de la vista de documentos. Experimental; el ensayo k=500/cap=4 empeoró F1@3. |
 | `--expandir-consulta` | Añade a la consulta las variantes multilingües de sus entidades. **Apagado: medido, empeora.** |
 | `--reordenar-entidades` | Funde el orden denso con el solape de entidades por RRF. **Apagado: +0,002 en NDCG, ruido.** |
 | `--idioma` | Post-filtro por idioma (§8.7). Apagado por defecto. |
@@ -186,7 +189,7 @@ auxiliar/            todo lo que construye lo anterior y no se entrega
   indice.py          lectura del índice maestro de ADL (solo lee)
   extractores/       pdf, json_, tabular, imagen, pbf, texto + comun y ocr
   scripts/           verificación, evaluación, barrido y ensamblado
-  tests/             759 pruebas       fixtures/  corpus sintético
+  tests/             802 pruebas       fixtures/  corpus sintético
   ground/            ground truth interno: 50 consultas + metodología
 
 base_documental/     corpus real de ADL (solo lectura, fuera de git)

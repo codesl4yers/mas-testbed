@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from collections.abc import Callable, Iterator, Sequence
@@ -399,6 +400,12 @@ class ReporteConsultas:
     n_consultas_expandidas: int = 0
     n_reordenadas: int = 0
     n_reranqueadas: int = 0
+    candidatos_reranker: int | None = None
+    max_fragmentos_por_documento: int | None = None
+    n_candidatos_documentos: int = 0
+    n_candidatos_fragmentos: int = 0
+    # Descartes de ``--excluir-no-respuesta``, por motivo.
+    n_no_respuesta: dict[str, int] = field(default_factory=dict)
 
 
 def responder_consultas(
@@ -417,6 +424,9 @@ def responder_consultas(
     reranker_con_contexto: bool = False,
     puntuar_reranker: Callable[[str, list[str]], list[float]] | None = None,
     volcar_candidatos: Path | None = None,
+    candidatos_reranker: int | None = None,
+    max_fragmentos_por_documento: int | None = None,
+    excluir_no_respuesta: bool = False,
 ) -> ReporteConsultas:
     """Responde las consultas contra el índice de ``indice`` y escribe ``salida``.
 
@@ -473,6 +483,9 @@ def responder_consultas(
     fragmentos_cortos: list[str] = []
     n_reordenadas = 0
     n_reranqueadas = 0
+    n_candidatos_documentos = 0
+    n_candidatos_fragmentos = 0
+    n_no_respuesta: dict[str, int] = {}
     volcados: list[dict[str, Any]] = []
 
     if reranker and puntuar_reranker is None:
@@ -497,6 +510,11 @@ def responder_consultas(
             candidatos, repetidos = deduplicar_por_texto(candidatos)
             descartados += repetidos
 
+            if excluir_no_respuesta:
+                candidatos, descartes = filtrar_no_respuesta(candidatos)
+                for motivo, cuantos in descartes.items():
+                    n_no_respuesta[motivo] = n_no_respuesta.get(motivo, 0) + cuantos
+
             # Los reordenamientos van antes de las dos vistas: si se agregara a
             # documento primero, el top-3 saldría del orden denso y el flag no
             # tendría ningún efecto visible sobre F1@3.
@@ -506,7 +524,19 @@ def responder_consultas(
                     candidatos = reordenar_por_entidades(candidatos, entidades)
                     n_reordenadas += 1
 
-            para_documentos = para_fragmentos = candidatos
+            limite_reranker = (
+                len(candidatos)
+                if candidatos_reranker is None
+                else max(0, candidatos_reranker)
+            )
+            para_fragmentos = candidatos[:limite_reranker]
+            para_documentos = seleccionar_pool_diverso(
+                candidatos,
+                limite=limite_reranker,
+                max_por_documento=max_fragmentos_por_documento,
+            )
+            n_candidatos_documentos += len(para_documentos)
+            n_candidatos_fragmentos += len(para_fragmentos)
             if puntuar_reranker is not None:
                 n_reranqueadas += 1
                 if reranker_con_contexto:
@@ -515,15 +545,23 @@ def responder_consultas(
                     # los fragmentos entre sí, que es lo que mide NDCG@10. Cada
                     # vista se ordena con la pasada que le conviene.
                     para_documentos = reordenar_con_reranker(
-                        candidatos, consulta.texto, puntuar_reranker, True
+                        para_documentos, consulta.texto, puntuar_reranker, True
                     )
                     para_fragmentos = reordenar_con_reranker(
-                        candidatos, consulta.texto, puntuar_reranker, False
+                        para_fragmentos, consulta.texto, puntuar_reranker, False
                     )
                 else:
-                    para_documentos = para_fragmentos = reordenar_con_reranker(
-                        candidatos, consulta.texto, puntuar_reranker, False
-                    )
+                    if para_documentos == para_fragmentos:
+                        para_documentos = para_fragmentos = reordenar_con_reranker(
+                            para_documentos, consulta.texto, puntuar_reranker, False
+                        )
+                    else:
+                        para_documentos = reordenar_con_reranker(
+                            para_documentos, consulta.texto, puntuar_reranker, False
+                        )
+                        para_fragmentos = reordenar_con_reranker(
+                            para_fragmentos, consulta.texto, puntuar_reranker, False
+                        )
                 candidatos = para_documentos
 
             if volcar_candidatos is not None:
@@ -542,6 +580,30 @@ def responder_consultas(
                                 "doc_id": c.metadata.get("doc_id"),
                             }
                             for c in candidatos
+                        ],
+                        "candidatos_documentos": [
+                            {
+                                "fila": c.fila,
+                                "score": round(c.score, 6),
+                                "score_denso": (
+                                    None if c.score_denso is None else round(c.score_denso, 6)
+                                ),
+                                "chunk_id": c.metadata.get("chunk_id"),
+                                "doc_id": c.metadata.get("doc_id"),
+                            }
+                            for c in para_documentos
+                        ],
+                        "candidatos_fragmentos": [
+                            {
+                                "fila": c.fila,
+                                "score": round(c.score, 6),
+                                "score_denso": (
+                                    None if c.score_denso is None else round(c.score_denso, 6)
+                                ),
+                                "chunk_id": c.metadata.get("chunk_id"),
+                                "doc_id": c.metadata.get("doc_id"),
+                            }
+                            for c in para_fragmentos
                         ],
                     }
                 )
@@ -589,6 +651,11 @@ def responder_consultas(
         n_consultas_expandidas=n_expandidas,
         n_reordenadas=n_reordenadas,
         n_reranqueadas=n_reranqueadas,
+        candidatos_reranker=candidatos_reranker,
+        max_fragmentos_por_documento=max_fragmentos_por_documento,
+        n_candidatos_documentos=n_candidatos_documentos,
+        n_candidatos_fragmentos=n_candidatos_fragmentos,
+        n_no_respuesta=n_no_respuesta,
     )
 
 
@@ -687,6 +754,103 @@ def deduplicar_por_texto(candidatos: list[Candidato]) -> tuple[list[Candidato], 
         vistos.add(clave)
         unicos.append(candidato)
     return unicos, len(candidatos) - len(unicos)
+
+
+def seleccionar_pool_diverso(
+    candidatos: list[Candidato],
+    limite: int,
+    max_por_documento: int | None = None,
+) -> list[Candidato]:
+    """Preselecciona para el reranker sin dejar que un documento cope el pool.
+
+    Los candidatos conservan el orden denso. Recuperar más con FAISS es barato;
+    el límite se aplica después de deduplicar, de modo que los descartes se
+    rellenan con candidatos posteriores. ``max_por_documento`` solo controla la
+    diversidad: no modifica scores ni penaliza documentos largos.
+    """
+    if limite <= 0:
+        return []
+    if max_por_documento is not None and max_por_documento <= 0:
+        raise ValueError("max_por_documento debe ser positivo")
+
+    seleccionados: list[Candidato] = []
+    por_documento: dict[str, int] = {}
+    for candidato in candidatos:
+        doc_id = str(candidato.metadata.get("doc_id"))
+        if (
+            max_por_documento is not None
+            and por_documento.get(doc_id, 0) >= max_por_documento
+        ):
+            continue
+        seleccionados.append(candidato)
+        por_documento[doc_id] = por_documento.get(doc_id, 0) + 1
+        if len(seleccionados) == limite:
+            break
+    return seleccionados
+
+
+# Guías de puntos que terminan en un número de página. Si al número le sigue una
+# coma, un punto o un corchete, la guía lleva a un importe (`105,999`, `[2,500]`):
+# eso es una fila de presupuesto, que puede ser justo la respuesta, no un índice.
+_GUIA_DE_INDICE = re.compile(r"(?:\.\s?){5,}\s*\d{1,4}(?![\d,.\]])")
+
+_MARCA_DE_CITA = re.compile(
+    r"https?://\S+|www\.\S+|\bdoi\b|\bet al\b\.?|\((?:19|20)\d{2}[a-z]?\)"
+    r"|\b(?:Retrieved|Accessed|Available at|Consultado)\b|\bpp?\.\s?\d",
+    re.IGNORECASE,
+)
+
+# Umbrales fijados leyendo el corpus, no el ground truth: un índice trae varias
+# entradas seguidas, y una referencia bibliográfica ronda las 20 palabras con al
+# menos una marca de cita. Lo que decide es la densidad: la prosa de un informe
+# también cita, pero no una vez cada 20 palabras.
+MIN_GUIAS_INDICE = 3
+MIN_MARCAS_CITA = 4
+MARCAS_CITA_POR_CIEN_PALABRAS = 5
+
+
+def motivo_no_respuesta(texto: str) -> str | None:
+    """Por qué un fragmento no puede responder ninguna consulta, o ``None``.
+
+    Dos casos que el reranker no descarta por sí solo porque comparten todo el
+    vocabulario de la consulta: el **índice** de un informe (sus títulos de
+    sección son la consulta resumida) y la **lista de referencias** (sus títulos
+    de artículo, también). Ninguno contiene la respuesta: apuntan a ella.
+
+    Es conservador a propósito. Ante la duda devuelve ``None``: descartar un
+    fragmento que respondía es un acierto perdido que ningún reordenamiento
+    posterior puede recuperar.
+    """
+    if len(_GUIA_DE_INDICE.findall(texto)) >= MIN_GUIAS_INDICE:
+        return "indice"
+
+    marcas = len(_MARCA_DE_CITA.findall(texto))
+    palabras = max(1, len(texto.split()))
+    if (
+        marcas >= MIN_MARCAS_CITA
+        and marcas * 100 >= MARCAS_CITA_POR_CIEN_PALABRAS * palabras
+    ):
+        return "bibliografia"
+    return None
+
+
+def filtrar_no_respuesta(
+    candidatos: list[Candidato],
+) -> tuple[list[Candidato], dict[str, int]]:
+    """Quita del pool índices y bibliografías, y cuenta los descartes por motivo.
+
+    Conserva el orden de llegada. Va antes del reranker, así que lo descartado
+    tampoco consume pares del cross-encoder.
+    """
+    conservados: list[Candidato] = []
+    descartes: dict[str, int] = {}
+    for candidato in candidatos:
+        motivo = motivo_no_respuesta(str(candidato.metadata.get("texto", "")))
+        if motivo is None:
+            conservados.append(candidato)
+        else:
+            descartes[motivo] = descartes.get(motivo, 0) + 1
+    return conservados, descartes
 
 
 def texto_para_reranker(candidato: Candidato, con_contexto: bool = False) -> str:
@@ -795,6 +959,75 @@ def reordenar_por_entidades(
     ]
 
 
+FUSIONES = ("zscore", "rrf")
+
+
+def fusionar_con_denso(candidatos: list[Candidato], metodo: str) -> list[Candidato]:
+    """Funde el score del reranker con el coseno, sin pesos que ajustar.
+
+    El reranker sustituye al coseno, pero son dos señales independientes: el
+    bi-encoder vio el fragmento con observatorio y título, el cross-encoder lee
+    el par entero. Ninguna variante tiene un peso que haya que elegir mirando
+    el ground truth:
+
+    - ``zscore``: cada score se normaliza dentro de la consulta y se suman con el
+      mismo peso. Con varianza nula la señal no ordena nada y aporta cero.
+    - ``rrf``: fusión por rangos con la constante estándar ``K_RRF``.
+
+    Los empates se rompen por la posición de llegada, que es el orden del
+    reranker, para que la corrida sea reproducible (§1.4).
+    """
+    if metodo not in FUSIONES:
+        raise ValueError(
+            f"fusión desconocida {metodo!r}; las opciones son {', '.join(FUSIONES)}"
+        )
+    if not candidatos:
+        return []
+    if any(c.score_denso is None for c in candidatos):
+        raise ValueError(
+            "fusionar con el denso necesita candidatos que ya pasaron por el "
+            "reranker: sin score_denso, score ya es el coseno"
+        )
+
+    reranker = [c.score for c in candidatos]
+    denso = [float(c.score_denso) for c in candidatos]  # type: ignore[arg-type]
+    if metodo == "zscore":
+        fundidos = [a + b for a, b in zip(_zscores(reranker), _zscores(denso))]
+    else:
+        fundidos = [
+            1 / (K_RRF + r + 1) + 1 / (K_RRF + d + 1)
+            for r, d in zip(_rangos(reranker), _rangos(denso))
+        ]
+
+    orden = sorted(range(len(candidatos)), key=lambda i: (-fundidos[i], i))
+    return [
+        Candidato(
+            fila=candidatos[i].fila,
+            score=fundidos[i],
+            metadata=candidatos[i].metadata,
+            score_denso=candidatos[i].score_denso,
+        )
+        for i in orden
+    ]
+
+
+def _zscores(valores: list[float]) -> list[float]:
+    media = sum(valores) / len(valores)
+    desviacion = math.sqrt(sum((v - media) ** 2 for v in valores) / len(valores))
+    if desviacion == 0:
+        return [0.0] * len(valores)
+    return [(v - media) / desviacion for v in valores]
+
+
+def _rangos(valores: list[float]) -> list[int]:
+    """Rango de cada valor, de mayor a menor; los empates, por posición."""
+    orden = sorted(range(len(valores)), key=lambda i: (-valores[i], i))
+    rangos = [0] * len(valores)
+    for rango, posicion in enumerate(orden):
+        rangos[posicion] = rango
+    return rangos
+
+
 def mejores_fragmentos(candidatos: list[Candidato], top: int) -> list[Candidato]:
     """Los ``top`` mejores fragmentos, ya filtrados y deduplicados.
 
@@ -806,36 +1039,67 @@ def mejores_fragmentos(candidatos: list[Candidato], top: int) -> list[Candidato]
     return candidatos[:top]
 
 
+AGREGACIONES = ("max", "noisy-or")
+
+
 def agregar_por_documento(
-    candidatos: list[Candidato], top: int = TOP_DOCUMENTOS
+    candidatos: list[Candidato],
+    top: int = TOP_DOCUMENTOS,
+    agregacion: str = "max",
 ) -> list[Recuperado]:
     """Del top-k de fragmentos al top-N de documentos (§8.6).
 
-    El score del documento es el de su **mejor** fragmento, no la suma: sumar
-    premia al documento largo por ser largo. El desempate por ``doc_id`` no es
-    cosmético; sin él, dos corridas del mismo índice ordenarían distinto.
+    Con ``max`` el score del documento es el de su **mejor** fragmento, no la
+    suma: sumar premia al documento largo por ser largo.
+
+    Con ``noisy-or`` es la probabilidad de que **al menos uno** de sus fragmentos
+    sea relevante, ``1 − ∏(1 − σ(logit))``. Se guarda como ``Σ softplus(logit)``,
+    que ordena igual y no se satura en 1,0 cuando hay varios fragmentos seguros.
+    A diferencia de la suma, un fragmento que el reranker da por irrelevante
+    aporta casi cero: no premia la longitud, premia la evidencia repetida. Solo
+    tiene sentido sobre logits del reranker, no sobre cosenos.
+
+    En los dos casos la evidencia que viaja es el mejor fragmento, y el
+    desempate por ``doc_id`` no es cosmético: sin él, dos corridas del mismo
+    índice ordenarían distinto.
     """
+    if agregacion not in AGREGACIONES:
+        raise ValueError(
+            f"agregación desconocida {agregacion!r}; las opciones son "
+            f"{', '.join(AGREGACIONES)}"
+        )
+
     mejor: dict[str, Candidato] = {}
     conteo: dict[str, int] = {}
+    evidencia: dict[str, float] = {}
 
     for candidato in candidatos:
         doc_id = str(candidato.metadata.get("doc_id"))
         conteo[doc_id] = conteo.get(doc_id, 0) + 1
+        evidencia[doc_id] = evidencia.get(doc_id, 0.0) + _softplus(candidato.score)
         anterior = mejor.get(doc_id)
         if anterior is None or candidato.score > anterior.score:
             mejor[doc_id] = candidato
 
-    ordenados = sorted(mejor.items(), key=lambda par: (-par[1].score, par[0]))
+    def puntuacion(doc_id: str) -> float:
+        return evidencia[doc_id] if agregacion == "noisy-or" else mejor[doc_id].score
+
+    ordenados = sorted(mejor, key=lambda doc_id: (-puntuacion(doc_id), doc_id))
     return [
         Recuperado(
             doc_id=doc_id,
-            score=candidato.score,
+            score=puntuacion(doc_id),
             n_fragmentos=conteo[doc_id],
-            metadata=candidato.metadata,
-            score_denso=candidato.score_denso,
+            metadata=mejor[doc_id].metadata,
+            score_denso=mejor[doc_id].score_denso,
         )
-        for doc_id, candidato in ordenados[:top]
+        for doc_id in ordenados[:top]
     ]
+
+
+def _softplus(x: float) -> float:
+    """``log(1 + eˣ)`` sin desbordar con logits grandes."""
+    return max(x, 0.0) + math.log1p(math.exp(-abs(x)))
 
 
 def registro_de_resultado(
@@ -1114,6 +1378,32 @@ def _construir_parser() -> argparse.ArgumentParser:
         help="guarda los k candidatos con sus scores, para barrer variantes sin re-correr",
     )
     parser.add_argument(
+        "--excluir-no-respuesta",
+        action="store_true",
+        help=(
+            "quita del pool, antes del reranker, índices con guías de puntos y "
+            "listas de referencias; experimental y apagado por defecto"
+        ),
+    )
+    parser.add_argument(
+        "--candidatos-reranker",
+        type=int,
+        default=None,
+        help=(
+            "tope tras deduplicar y antes del reranker; permite recuperar un k "
+            "mayor con FAISS sin aumentar los pares del cross-encoder"
+        ),
+    )
+    parser.add_argument(
+        "--max-fragmentos-por-documento",
+        type=int,
+        default=None,
+        help=(
+            "máximo por documento en el pool de la vista documental; la vista "
+            "de fragmentos conserva sus candidatos sin este límite"
+        ),
+    )
+    parser.add_argument(
         "--sin-enriquecer",
         action="store_true",
         help=(
@@ -1250,9 +1540,21 @@ def _responder(
         reranker=args.reranker,
         reranker_con_contexto=args.reranker_con_contexto,
         volcar_candidatos=args.volcar_candidatos,
+        candidatos_reranker=args.candidatos_reranker,
+        max_fragmentos_por_documento=args.max_fragmentos_por_documento,
+        excluir_no_respuesta=args.excluir_no_respuesta,
     )
 
     print(f"{reporte.n_consultas} consultas respondidas en {destino}")
+    if reporte.n_no_respuesta:
+        detalle = ", ".join(
+            f"{cuantos} {motivo}" for motivo, cuantos in sorted(reporte.n_no_respuesta.items())
+        )
+        print(
+            f"  no respuesta:  {sum(reporte.n_no_respuesta.values())} fragmentos "
+            f"fuera del pool ({detalle})",
+            file=sys.stderr,
+        )
     print(
         f"  índice:        {reporte.n_vectores} vectores, top-{reporte.k_fragmentos} "
         f"por consulta → top-{reporte.top_documentos} documentos",
@@ -1265,6 +1567,14 @@ def _responder(
         print(
             f"  duplicados:    {reporte.n_duplicados_descartados} fragmentos con "
             f"texto repetido descartados del top-k",
+            file=sys.stderr,
+        )
+    if reporte.candidatos_reranker is not None:
+        promedio_docs = reporte.n_candidatos_documentos / reporte.n_consultas
+        promedio_frags = reporte.n_candidatos_fragmentos / reporte.n_consultas
+        print(
+            f"  preselección: {promedio_docs:.1f} candidatos/consulta para documentos; "
+            f"{promedio_frags:.1f} para fragmentos",
             file=sys.stderr,
         )
 
