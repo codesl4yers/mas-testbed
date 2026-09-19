@@ -89,6 +89,11 @@ efectivas. `.env.local` está ignorado por Git. Con el servicio arriba, ejecuta
 `powershell -File scripts/test_mvp.ps1` para probar salud, recuperación, bloqueo,
 idempotencia y acceso protegido a la traza sin imprimir credenciales.
 
+Para confirmar los alias habilitados por ADL después de poner la key, ejecuta
+`powershell -File scripts/discover_litellm.ps1`. El script consulta `/v1/models`
+y, cuando el proxy lo permite, `/model/info`; nunca imprime la key. Copia el ID
+elegido a `MODEL_RUNTIME_ID` y las tarifas publicadas a las variables de costo.
+
 Para el OCR hace falta además el binario de **Tesseract**, que no se instala con
 `pip` (`pytesseract` es solo el envoltorio). Con los idiomas `spa+eng+por`: en
 Windows, el [instalador de UB-Mannheim](https://github.com/UB-Mannheim/tesseract/wiki);
