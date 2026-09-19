@@ -353,3 +353,98 @@ def test_con_evidencia_ya_no_pregunta(settings):
     segunda = [l for l in cliente.llamadas if l.purpose == "planner"][1]
     assert "PUEDES_PREGUNTAR: no" in segunda.user
     assert traza(svc, respuesta)["agente"]["pasos"][1]["corregida"] == "preguntar_no_permitido"
+
+
+# --- Adjuntos (captura con OCR) ------------------------------------------------
+#
+# «¿Qué dice esta captura?» fallaba: el planificador solo veía la ficha del
+# archivo, no su texto, y una respuesta sin evidencia del corpus se corregía a
+# la fuerza a buscar la frase literal. El resultado mezclaba documentos del
+# corpus sin relación, o terminaba en una aclaración en vez de leer el archivo.
+
+TEXTO_OCR = "Informe de la Fuerza Aerea: 12 satelites en orbita baja reportaron maniobras evasivas."
+
+
+def con_captura(svc: AgentService, texto: str = TEXTO_OCR):
+    from app.adjuntos import TextoExtraido
+
+    adjunto_id = str(uuid4())
+    svc.adjuntos.guardar(
+        TextoExtraido(adjunto_id=adjunto_id, nombre="captura.png", formato="imagen",
+                      texto=texto, via="ocr", confianza_ocr=88.0)
+    )
+    return adjunto_id
+
+
+def preguntar_con(svc: AgentService, adjunto_id: str, texto="¿Qué dice este archivo?", session_id=None):
+    peticion = ChatRequest(input=texto, session_id=session_id, adjuntos=[adjunto_id])
+    return asyncio.run(svc.chat(peticion))
+
+
+def test_el_planificador_ve_el_texto_del_adjunto_no_solo_su_ficha(settings):
+    svc, cliente, _ = servicio(settings, [responder()])
+
+    preguntar_con(svc, con_captura(svc))
+
+    planificador = next(l for l in cliente.llamadas if l.purpose == "planner")
+    assert "via=ocr" in planificador.user
+    assert "12 satelites en orbita baja" in planificador.user
+    assert "ADJUNTOS son archivos que el usuario acaba de subir" in planificador.system
+
+
+def test_el_extracto_del_adjunto_para_el_planificador_esta_acotado(settings):
+    svc, cliente, _ = servicio(settings, [responder()])
+
+    preguntar_con(svc, con_captura(svc, "palabra " * 2000))
+
+    planificador = next(l for l in cliente.llamadas if l.purpose == "planner")
+    assert "[... extracto; el archivo sigue]" in planificador.user
+    assert len(planificador.user) < 3000
+    # La redacción sí recibe el archivo entero.
+    assert ("palabra " * 2000).strip() in cliente.llamadas[-1].user
+
+
+def test_con_un_adjunto_responde_del_archivo_sin_buscar_ni_colar_el_corpus(settings):
+    svc, cliente, recuperacion = servicio(settings, [responder()])
+
+    respuesta = preguntar_con(svc, con_captura(svc))
+
+    # Antes se corregía a «buscar ¿Qué dice este archivo?» en el corpus.
+    assert recuperacion.consultas == []
+    assert cliente.propositos == ["orchestrator", "planner", "rag"]
+    assert respuesta.metadata.estado == "ok"
+    assert respuesta.respuesta == RESPUESTA
+    assert respuesta.evaluacion.retrieval_context == [f"[adjunto captura.png]\n{TEXTO_OCR}"]
+    assert TEXTO_OCR in cliente.llamadas[-1].user
+
+
+def test_con_un_adjunto_no_pide_aclaraciones(settings):
+    svc, cliente, recuperacion = servicio(settings, [PREGUNTAR, responder()])
+
+    respuesta = preguntar_con(svc, con_captura(svc), session_id=uuid4())
+
+    assert respuesta.metadata.aclaracion is None
+    assert respuesta.metadata.estado == "ok"
+    planificador = next(l for l in cliente.llamadas if l.purpose == "planner")
+    assert "PUEDES_PREGUNTAR: no" in planificador.user
+    assert recuperacion.consultas == []
+
+
+def test_con_un_adjunto_puede_buscar_su_tema_en_el_corpus(settings):
+    svc, _, recuperacion = servicio(settings, [buscar(INTERPRETADA), responder(1)])
+
+    respuesta = preguntar_con(svc, con_captura(svc), texto="¿Qué dice el corpus sobre lo de esta captura?")
+
+    assert recuperacion.consultas == [INTERPRETADA]
+    contexto = respuesta.evaluacion.retrieval_context
+    assert contexto[0] == BUENOS[0].texto
+    assert contexto[-1] == f"[adjunto captura.png]\n{TEXTO_OCR}"
+
+
+def test_un_adjunto_sin_texto_no_cuenta_como_evidencia(settings):
+    svc, _, recuperacion = servicio(settings, [responder(), responder(1)])
+
+    preguntar_con(svc, con_captura(svc, "   "))
+
+    # Sin texto que leer, responder sin evidencia sigue obligando a buscar.
+    assert recuperacion.consultas == ["¿Qué dice este archivo?"]

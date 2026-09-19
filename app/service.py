@@ -95,6 +95,9 @@ Si puedes responder, aunque sea en parte, responde normalmente."""
 
 CENTINELA_REFORMULAR = "REFORMULAR:"
 MAX_CHARS_CONSULTA = 500
+# Extracto de cada adjunto que ve el planificador: le basta para saber de que
+# trata el archivo; el texto completo va a la redaccion.
+MAX_CHARS_ADJUNTO_PLANIFICADOR = 1500
 
 # El texto de un adjunto lo escribio quien sube el archivo, no el operador del
 # sistema. Decirlo en el prompt es la defensa barata contra la inyeccion por
@@ -112,12 +115,15 @@ Un adjunto marcado via=ocr se reconocio de una imagen y puede traer errores de l
 cual, no corrijas cifras ni nombres por tu cuenta, y si algo es ilegible dilo."""
 
 
-def render_adjuntos(adjuntos: list[TextoExtraido], *, solo_ficha: bool = False) -> str:
+def render_adjuntos(
+    adjuntos: list[TextoExtraido], *, solo_ficha: bool = False, max_chars: int | None = None
+) -> str:
     """Bloque ADJUNTOS del prompt.
 
     El Orquestador recibe solo la ficha —nombre, formato y como se leyo—: le
     basta para enrutar y no le cuesta el documento entero en tokens. El Agente
-    RAG recibe tambien el texto, que es lo que va a citar.
+    RAG recibe tambien el texto, que es lo que va a citar. ``max_chars`` corta
+    el texto: al planificador le basta saber de que trata el archivo.
     """
     partes: list[str] = []
     for indice, adjunto in enumerate(adjuntos, start=1):
@@ -132,7 +138,13 @@ def render_adjuntos(adjuntos: list[TextoExtraido], *, solo_ficha: bool = False) 
             motivo = adjunto.errores[0] if adjunto.errores else "sin texto legible"
             partes.append(f"{cabecera}\n(sin texto: {motivo})")
             continue
-        partes.append(cabecera if solo_ficha else f"{cabecera}\n{adjunto.texto}")
+        if solo_ficha:
+            partes.append(cabecera)
+            continue
+        texto = adjunto.texto
+        if max_chars is not None and len(texto) > max_chars:
+            texto = f"{texto[:max_chars].rstrip()}\n[... extracto; el archivo sigue]"
+        partes.append(f"{cabecera}\n{texto}")
     return "\n\n".join(partes)
 
 
@@ -473,11 +485,17 @@ class AgentService:
                 self.settings.historial_extracto_chars, pregunta,
             )
         if adjuntos:
-            estado.ficha_adjuntos = render_adjuntos(adjuntos, solo_ficha=True)
+            # Con el texto (un extracto): con solo la ficha, «¿que dice esta
+            # captura?» no se puede interpretar y el agente buscaba a ciegas.
+            estado.ficha_adjuntos = render_adjuntos(adjuntos, max_chars=MAX_CHARS_ADJUNTO_PLANIFICADOR)
+            estado.adjuntos_con_texto = any(a.tiene_texto for a in adjuntos)
 
         # Preguntar exige una sesion a la que volver, y no se pregunta dos veces
-        # seguidas: quien ya aclaro recibe una respuesta, no otra pregunta.
-        puede_preguntar = request.session_id is not None and pendiente is None
+        # seguidas: quien ya aclaro recibe una respuesta, no otra pregunta. Con
+        # un archivo delante tampoco: el archivo es el contexto de la pregunta.
+        puede_preguntar = (
+            request.session_id is not None and pendiente is None and not estado.adjuntos_con_texto
+        )
         elegidos: tuple[int, ...] = ()
         for vuelta in range(1, vueltas + 1):
             # Se pregunta para no buscar a ciegas, no despues de haber encontrado
