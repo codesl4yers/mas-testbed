@@ -5,13 +5,14 @@ import secrets
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.contracts import ChatRequest, ChatResponse
 from app.model_client import ModelClient
 from app.retrieval import RetrievalIndex
 from app.service import AgentService
-from app.settings import Settings
+from app.settings import Settings, origenes_cors
 from app.trace import BudgetExceeded
 
 
@@ -36,6 +37,17 @@ app = FastAPI(
     lifespan=lifespan,
     docs_url="/docs",
     redoc_url=None,
+)
+
+# El frontend vive en otro dominio: el navegador solo necesita GET y POST con
+# JSON. /trace queda fuera porque X-Admin-Token no se autoriza como cabecera.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origenes_cors(),
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+    allow_credentials=False,
+    max_age=600,
 )
 
 

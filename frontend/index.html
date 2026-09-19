@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Prototipo de asistente conversacional y tablero dinámico — CODEFEST AD ASTRA 2026" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Ad Astra · Asistente y tablero</title>
+    <script>
+      // Se aplican las preferencias antes del primer pintado para evitar el
+      // destello de tema claro en usuarios que eligieron modo oscuro.
+      try {
+        var p = JSON.parse(localStorage.getItem('adastra:preferencias') || '{}')
+        var r = document.documentElement
+        if (p.tema && p.tema !== 'sistema') r.dataset.tema = p.tema
+        if (p.contraste === 'alto') r.dataset.contraste = 'alto'
+        if (p.escala) r.dataset.escala = String(p.escala)
+        if (p.movimiento === 'reducido') r.dataset.movimiento = 'reducido'
+      } catch (e) {
+        /* sin preferencias guardadas: se usan las del sistema */
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

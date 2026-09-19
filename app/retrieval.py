@@ -71,6 +71,8 @@ class RetrievalIndex:
                         pagina=record.get("pagina"),
                         texto=text,
                         score=float(score),
+                        fenomeno=_fenomeno(record.get("fenomeno")),
+                        formato=record.get("formato"),
                     )
                 )
                 if len(selected) == self.settings.k_contexto:
@@ -83,6 +85,13 @@ class RetrievalIndex:
         model_path = self.settings.encoder_path or self.settings.encoder
         config = ConfigEncoder(modelo=model_path, dimension=int(self.report.get("dimension", 768)))
         return normalizar(codificar_textos([query], config))
+
+
+def _fenomeno(valor: Any) -> int | None:
+    try:
+        return int(valor)
+    except (TypeError, ValueError):
+        return None
 
 
 def _line_offsets(path: Path) -> list[int]:

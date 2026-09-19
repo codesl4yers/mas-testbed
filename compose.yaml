@@ -5,6 +5,7 @@ services:
       target: local
     ports:
       - "8000:8000"
+    # .env.local define también CORS_ORIGINS: el frontend (:8080) es otro origen.
     env_file:
       - .env.local
     environment:
@@ -12,6 +13,18 @@ services:
     volumes:
       - ./base_vectorial/encoder_granite-embedding-311m-multilingual-r2:/datos:ro
       - hf-cache:/cache/huggingface
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Lo resuelve el navegador del usuario, no el contenedor: URL pública de la API.
+        VITE_ENDPOINT_AGENTE: ${VITE_ENDPOINT_AGENTE:-http://localhost:8000}
+    ports:
+      - "8080:80"
+    depends_on:
+      - agent-api
     restart: unless-stopped
 
 volumes:

@@ -46,7 +46,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-## MVP local del agente (sin frontend)
+## MVP local del agente
 
 El backend de Etapa 2 expone `GET /health`, `GET /agent-card`, `POST /chat` y
 `GET /trace/{trace_id}`. La ruta de trazas requiere `X-Admin-Token`; Docker
@@ -101,6 +101,29 @@ en Linux, `apt install tesseract-ocr tesseract-ocr-spa tesseract-ocr-por`. Sin
 Tesseract el pipeline no se detiene: los documentos que lo necesitan salen con
 `bloques=[]` y el motivo en `errores`, y se recuperan después con
 `--reintentar-errores`.
+
+## Interfaz web (`frontend/`)
+
+React + Vite, conectada a esta API por `POST /chat` y `GET /health`. Se
+publica en **otro dominio** del mismo servidor, así que:
+
+- la interfaz recibe la URL pública de la API al construir
+  (`VITE_ENDPOINT_AGENTE`, *Buildtime* en Coolify);
+- la API autoriza ese dominio con `CORS_ORIGINS` (lista separada por comas;
+  sin la variable solo acepta `localhost:5173` y `:4173`).
+
+```bash
+# API sin índice ni encoder (recuperación léxica sobre resultados.jsonl)
+python auxiliar/scripts/servidor_e2e.py --puerto 8000
+# Interfaz en http://localhost:5173
+npm --prefix frontend install && npm --prefix frontend run dev
+
+npm --prefix frontend test            # pruebas de la UI
+npm --prefix frontend run test:e2e    # UI ↔ API en ejecución, incluido CORS
+docker compose up --build             # API :8000 + interfaz :8080
+```
+
+Detalle del contrato, pruebas y despliegue en [`frontend/README.md`](frontend/README.md).
 
 ## Pipeline completo
 

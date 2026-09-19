@@ -12,6 +12,31 @@ MODELOS_ADMITIDOS = (
 )
 
 
+# Origenes del frontend en desarrollo (vite dev y vite preview).
+ORIGENES_CORS_LOCALES = (
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+)
+
+
+def origenes_cors() -> list[str]:
+    """Origenes autorizados a llamar la API desde el navegador.
+
+    El frontend se publica en otro dominio del mismo servidor, asi que el
+    navegador exige CORS. ``CORS_ORIGINS`` es una lista separada por comas; sin
+    ella solo se admiten los servidores locales de Vite.
+    """
+    valor = os.getenv("CORS_ORIGINS")
+    if valor is None:
+        return list(ORIGENES_CORS_LOCALES)
+    origenes = [origen.strip().rstrip("/") for origen in valor.split(",") if origen.strip()]
+    if "*" in origenes:
+        raise ValueError("CORS_ORIGINS no admite '*': declara los dominios del frontend")
+    return origenes
+
+
 def _entero(nombre: str, defecto: int, minimo: int = 1) -> int:
     valor = int(os.getenv(nombre, str(defecto)))
     if valor < minimo:

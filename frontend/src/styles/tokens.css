@@ -1,0 +1,335 @@
+/* ==========================================================================
+   Tokens de diseño — Ad Astra
+   --------------------------------------------------------------------------
+   Tres ejes de accesibilidad, todos controlados con atributos en <html>:
+     data-tema        claro | oscuro        (sin atributo = preferencia del SO)
+     data-contraste   alto                  (refuerza bordes y tinta)
+     data-escala      0 | 1 | 2 | 3         (tamaño de fuente base)
+     data-movimiento  reducido              (desactiva animaciones)
+
+   La paleta de series de datos está validada para daltonismo y contraste
+   contra las superficies reales de cada tema (ver README, sección Paleta).
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* --- Planos y superficies ------------------------------------------- */
+  --plano: #eef1f6;
+  --superficie: #ffffff;
+  --superficie-2: #f6f8fc;
+  --superficie-3: #e9eef6;
+  --superficie-inversa: #0b1b3a;
+  --velo: rgba(11, 27, 58, 0.45);
+
+  /* --- Bordes ---------------------------------------------------------- */
+  --borde: rgba(11, 27, 58, 0.14);
+  --borde-fuerte: rgba(11, 27, 58, 0.28);
+  --borde-marca: rgba(28, 92, 171, 0.35);
+
+  /* --- Tinta ----------------------------------------------------------- */
+  --tinta: #0b1b3a;
+  --tinta-2: #44516b;
+  --tinta-3: #69768f;
+  --tinta-inversa: #ffffff;
+
+  /* --- Marca ----------------------------------------------------------- */
+  --marca: #1c5cab;
+  --marca-fuerte: #184f95;
+  --marca-tenue: #e6eefb;
+  --marca-tinta: #ffffff;
+  --acento: #b62f45;
+  --acento-tenue: #fbe9ec;
+
+  /* --- Estado ---------------------------------------------------------- */
+  --ok: #0ca30c;
+  --ok-tinta: #006300;
+  --alerta: #fab219;
+  --alerta-tinta: #8a5b00;
+  --critico: #d03b3b;
+  --critico-tinta: #9d1f1f;
+
+  /* --- Foco ------------------------------------------------------------ */
+  --foco: #1c5cab;
+  --foco-halo: rgba(42, 120, 214, 0.28);
+
+  /* --- Series de datos (paleta categórica validada) -------------------- */
+  --serie-1: #2a78d6;
+  --serie-2: #eb6834;
+  --serie-3: #1baf7a;
+  --serie-4: #eda100;
+  --serie-5: #e87ba4;
+  --serie-6: #008300;
+  --serie-7: #4a3aa7;
+  --serie-8: #e34948;
+
+  /* Rampa secuencial de un solo tono (magnitud: matrices de calor, mapas) */
+  --rampa-1: #cde2fb;
+  --rampa-2: #9ec5f4;
+  --rampa-3: #6da7ec;
+  --rampa-4: #3987e5;
+  --rampa-5: #256abf;
+  --rampa-6: #184f95;
+  --rampa-7: #0d366b;
+
+  /* --- Cromo de gráficas ----------------------------------------------- */
+  --rejilla: #e1e5ec;
+  --eje: #c2c9d6;
+  /* Tinta sobre las celdas de la rampa, según su intensidad. */
+  --celda-tinta-alta: #ffffff;
+  --celda-tinta-baja: #0b1b3a;
+  /* Estela del barrido del radar. */
+  --barrido: rgba(42, 120, 214, 0.32);
+
+  /* --- Fenómenos del reto (color estable en todo el tablero) ----------- */
+  --fenomeno-1: var(--serie-1);
+  --fenomeno-2: var(--serie-2);
+  --fenomeno-3: var(--serie-3);
+
+  /* --- Métrica --------------------------------------------------------- */
+  --escala: 1;
+  --radio-sm: 6px;
+  --radio-md: 10px;
+  --radio-lg: 14px;
+  --radio-pill: 999px;
+
+  --esp-1: 0.25rem;
+  --esp-2: 0.5rem;
+  --esp-3: 0.75rem;
+  --esp-4: 1rem;
+  --esp-5: 1.5rem;
+  --esp-6: 2rem;
+
+  --sombra-sm: 0 1px 2px rgba(11, 27, 58, 0.08);
+  --sombra-md: 0 4px 16px rgba(11, 27, 58, 0.10);
+  --sombra-lg: 0 16px 40px rgba(11, 27, 58, 0.16);
+
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+
+  --dur-rapida: 140ms;
+  --dur-media: 240ms;
+  --dur-lenta: 420ms;
+  --curva: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* --- Medidas de layout ----------------------------------------------- */
+  --alto-barra: 3.5rem;
+  --ancho-historial: 17.5rem;
+}
+
+/* --------------------------------------------------------------------------
+   Tema oscuro. Se declara dos veces: bajo la media query (preferencia del SO,
+   con guarda para que el interruptor de tema claro siempre gane) y bajo el
+   atributo explícito (elección de la persona).
+   -------------------------------------------------------------------------- */
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-tema='claro'])) {
+    color-scheme: dark;
+
+    --plano: #070d1a;
+    --superficie: #111a2b;
+    --superficie-2: #162136;
+    --superficie-3: #1e2b42;
+    --superficie-inversa: #eef2f8;
+    --velo: rgba(3, 7, 15, 0.66);
+
+    --borde: rgba(255, 255, 255, 0.12);
+    --borde-fuerte: rgba(255, 255, 255, 0.26);
+    --borde-marca: rgba(109, 167, 236, 0.4);
+
+    --tinta: #eef2f8;
+    --tinta-2: #aab7cd;
+    --tinta-3: #8291ab;
+    --tinta-inversa: #0b1b3a;
+
+    --marca: #6da7ec;
+    --marca-fuerte: #9ec5f4;
+    --marca-tenue: rgba(109, 167, 236, 0.14);
+    --marca-tinta: #071227;
+    --acento: #e66767;
+    --acento-tenue: rgba(230, 103, 103, 0.14);
+
+    --ok-tinta: #4ec94e;
+    --alerta-tinta: #fab219;
+    --critico-tinta: #f08a8a;
+
+    --foco: #86b6ef;
+    --foco-halo: rgba(134, 182, 239, 0.34);
+
+    --serie-1: #3987e5;
+    --serie-2: #d95926;
+    --serie-3: #199e70;
+    --serie-4: #c98500;
+    --serie-5: #d55181;
+    --serie-6: #008300;
+    --serie-7: #9085e9;
+    --serie-8: #e66767;
+
+    --rampa-1: #0d366b;
+    --rampa-2: #184f95;
+    --rampa-3: #256abf;
+    --rampa-4: #3987e5;
+    --rampa-5: #6da7ec;
+    --rampa-6: #9ec5f4;
+    --rampa-7: #cde2fb;
+
+    --rejilla: #223047;
+    --eje: #33415c;
+    --celda-tinta-alta: #071227;
+    --celda-tinta-baja: #eef2f8;
+    --barrido: rgba(109, 167, 236, 0.30);
+
+    --sombra-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+    --sombra-md: 0 4px 16px rgba(0, 0, 0, 0.45);
+    --sombra-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
+  }
+}
+
+:root[data-tema='oscuro'] {
+  color-scheme: dark;
+
+  --plano: #070d1a;
+  --superficie: #111a2b;
+  --superficie-2: #162136;
+  --superficie-3: #1e2b42;
+  --superficie-inversa: #eef2f8;
+  --velo: rgba(3, 7, 15, 0.66);
+
+  --borde: rgba(255, 255, 255, 0.12);
+  --borde-fuerte: rgba(255, 255, 255, 0.26);
+  --borde-marca: rgba(109, 167, 236, 0.4);
+
+  --tinta: #eef2f8;
+  --tinta-2: #aab7cd;
+  --tinta-3: #8291ab;
+  --tinta-inversa: #0b1b3a;
+
+  --marca: #6da7ec;
+  --marca-fuerte: #9ec5f4;
+  --marca-tenue: rgba(109, 167, 236, 0.14);
+  --marca-tinta: #071227;
+  --acento: #e66767;
+  --acento-tenue: rgba(230, 103, 103, 0.14);
+
+  --ok-tinta: #4ec94e;
+  --alerta-tinta: #fab219;
+  --critico-tinta: #f08a8a;
+
+  --foco: #86b6ef;
+  --foco-halo: rgba(134, 182, 239, 0.34);
+
+  --serie-1: #3987e5;
+  --serie-2: #d95926;
+  --serie-3: #199e70;
+  --serie-4: #c98500;
+  --serie-5: #d55181;
+  --serie-6: #008300;
+  --serie-7: #9085e9;
+  --serie-8: #e66767;
+
+  --rampa-1: #0d366b;
+  --rampa-2: #184f95;
+  --rampa-3: #256abf;
+  --rampa-4: #3987e5;
+  --rampa-5: #6da7ec;
+  --rampa-6: #9ec5f4;
+  --rampa-7: #cde2fb;
+
+  --rejilla: #223047;
+  --eje: #33415c;
+  --celda-tinta-alta: #071227;
+  --celda-tinta-baja: #eef2f8;
+  --barrido: rgba(109, 167, 236, 0.30);
+
+  --sombra-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --sombra-md: 0 4px 16px rgba(0, 0, 0, 0.45);
+  --sombra-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+
+/* --------------------------------------------------------------------------
+   Alto contraste. No es un tema aparte: endurece el tema activo subiendo la
+   tinta a los extremos y volviendo opacos los bordes.
+   -------------------------------------------------------------------------- */
+:root[data-contraste='alto'] {
+  --superficie: #ffffff;
+  --superficie-2: #ffffff;
+  --superficie-3: #f0f0f0;
+  --plano: #ffffff;
+  --tinta: #000000;
+  --tinta-2: #1a1a1a;
+  --tinta-3: #333333;
+  --borde: #000000;
+  --borde-fuerte: #000000;
+  --borde-marca: #0d366b;
+  --marca: #0d366b;
+  --marca-fuerte: #071227;
+  --marca-tenue: #dbe7f8;
+  --acento: #8e0f26;
+  --acento-tenue: #fadde2;
+  --ok-tinta: #00540b;
+  --alerta-tinta: #6b4400;
+  --critico-tinta: #8e0f26;
+  --foco: #000000;
+  --foco-halo: rgba(0, 0, 0, 0.35);
+  --rejilla: #767676;
+  --eje: #000000;
+  --celda-tinta-alta: #ffffff;
+  --celda-tinta-baja: #000000;
+  --barrido: rgba(13, 54, 107, 0.45);
+  --sombra-sm: none;
+  --sombra-md: none;
+  --sombra-lg: 0 0 0 1px #000000;
+}
+
+:root[data-contraste='alto'][data-tema='oscuro'],
+:root[data-contraste='alto']:where(:not([data-tema='claro'])) {
+  --superficie: #000000;
+  --superficie-2: #000000;
+  --superficie-3: #14141a;
+  --plano: #000000;
+  --tinta: #ffffff;
+  --tinta-2: #f0f0f0;
+  --tinta-3: #d6d6d6;
+  --borde: #ffffff;
+  --borde-fuerte: #ffffff;
+  --borde-marca: #cde2fb;
+  --marca: #9ec5f4;
+  --marca-fuerte: #cde2fb;
+  --marca-tenue: rgba(158, 197, 244, 0.22);
+  --marca-tinta: #000000;
+  --acento: #ff9a9a;
+  --acento-tenue: rgba(255, 154, 154, 0.2);
+  --ok-tinta: #5bdc5b;
+  --alerta-tinta: #ffd166;
+  --critico-tinta: #ff9a9a;
+  --foco: #ffffff;
+  --foco-halo: rgba(255, 255, 255, 0.4);
+  --rejilla: #8a8a8a;
+  --eje: #ffffff;
+  --celda-tinta-alta: #000000;
+  --celda-tinta-baja: #ffffff;
+  --barrido: rgba(205, 226, 251, 0.40);
+  --sombra-lg: 0 0 0 1px #ffffff;
+}
+
+/* Cuando el usuario fuerza el tema claro, el bloque de arriba no debe aplicar. */
+:root[data-contraste='alto'][data-tema='claro'] {
+  --superficie: #ffffff;
+  --superficie-2: #ffffff;
+  --plano: #ffffff;
+  --tinta: #000000;
+  --borde: #000000;
+  --marca: #0d366b;
+  --marca-tinta: #ffffff;
+  --foco: #000000;
+  --eje: #000000;
+}
+
+/* --------------------------------------------------------------------------
+   Escala tipográfica. Multiplica la raíz: todo el layout usa rem, así que la
+   interfaz completa crece de forma proporcional y sin romper la retícula.
+   -------------------------------------------------------------------------- */
+:root[data-escala='0'] { --escala: 0.9375; }
+:root[data-escala='1'] { --escala: 1; }
+:root[data-escala='2'] { --escala: 1.125; }
+:root[data-escala='3'] { --escala: 1.28; }

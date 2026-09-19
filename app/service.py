@@ -101,6 +101,8 @@ class AgentService:
                         "fuente": fragment.fuente,
                         "pagina": fragment.pagina,
                         "score": round(fragment.score, 6),
+                        "fenomeno": fragment.fenomeno,
+                        "formato": fragment.formato,
                     }
                     for fragment in fragments
                 ],

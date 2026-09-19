@@ -64,4 +64,6 @@ class FragmentoRecuperado(BaseModel):
     pagina: int | str | None
     texto: str
     score: float
+    fenomeno: int | None = None
+    formato: str | None = None
 

@@ -1,0 +1,143 @@
+/* Iconografía: trazo de 1.6, esquinas y extremos redondeados, rejilla de 24.
+   Todos los iconos heredan `currentColor` y se marcan como decorativos: el
+   significado lo aporta siempre el texto o el aria-label del control. */
+
+const TRAZOS: Record<string, React.ReactNode> = {
+  panelIzquierdo: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <path d="M9.5 4v16" />
+    </>
+  ),
+  panelDerecho: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <path d="M14.5 4v16" />
+    </>
+  ),
+  mas: <path d="M12 5v14M5 12h14" />,
+  enviar: <path d="M4.5 12 20 4.5l-4 15.5-4.2-6.2L4.5 12Z" />,
+  detener: <rect x="6.5" y="6.5" width="11" height="11" rx="2" />,
+  buscar: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 4 4" />
+    </>
+  ),
+  fijar: <path d="M9 3.5h6l-.8 5.2 3 2.6v1.4h-4.6V21l-.6 0-.6 0v-8.3H6.8v-1.4l3-2.6L9 3.5Z" />,
+  papelera: (
+    <>
+      <path d="M4.5 6.5h15" />
+      <path d="M9.5 6.5V4.8c0-.7.6-1.3 1.3-1.3h2.4c.7 0 1.3.6 1.3 1.3v1.7" />
+      <path d="M6.5 6.5 7.4 20c0 .8.7 1.5 1.5 1.5h6.2c.8 0 1.5-.7 1.5-1.5l.9-13.5" />
+    </>
+  ),
+  accesibilidad: (
+    <>
+      <circle cx="12" cy="4.6" r="1.8" />
+      <path d="M4.5 8.2c4.8 1.4 10.2 1.4 15 0" />
+      <path d="M12 8.6v5m0 0-3 7m3-7 3 7" />
+    </>
+  ),
+  sol: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4" />
+    </>
+  ),
+  luna: <path d="M20 13.5A8 8 0 0 1 10.5 4a8 8 0 1 0 9.5 9.5Z" />,
+  sistema: (
+    <>
+      <rect x="3" y="4.5" width="18" height="12" rx="2" />
+      <path d="M8.5 20.5h7M12 16.5v4" />
+    </>
+  ),
+  contraste: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor" stroke="none" />
+    </>
+  ),
+  texto: <path d="M4 6.5h16M8.5 6.5v13M12.5 12.5h7M16 12.5v7" />,
+  movimiento: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5v5l3 2" />
+    </>
+  ),
+  cerrar: <path d="M6 6l12 12M18 6 6 18" />,
+  tabla: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+      <path d="M3.5 9.5h17M9.5 9.5v10" />
+    </>
+  ),
+  grafica: <path d="M4 19.5V4.5M4 19.5h16M8 16V11M12.5 16V7M17 16v-3" />,
+  radar: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="4.5" />
+      <path d="M12 12 18 7.5" />
+    </>
+  ),
+  documento: (
+    <>
+      <path d="M6 3.5h7.5L18.5 8v12.5H6Z" />
+      <path d="M13.5 3.5V8h5" />
+    </>
+  ),
+  agente: (
+    <>
+      <rect x="4.5" y="7.5" width="15" height="12" rx="3" />
+      <path d="M12 3.5v4M8.5 13v1.5M15.5 13v1.5" />
+    </>
+  ),
+  persona: (
+    <>
+      <circle cx="12" cy="8.5" r="3.8" />
+      <path d="M4.8 20.5c1.2-3.6 4-5.5 7.2-5.5s6 1.9 7.2 5.5" />
+    </>
+  ),
+  chevron: <path d="m8.5 5.5 6.5 6.5-6.5 6.5" />,
+  filtro: <path d="M4 5.5h16l-6 7v6l-4 2v-8l-6-7Z" />,
+  copiar: (
+    <>
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+      <path d="M15.5 5.5H6.5a2 2 0 0 0-2 2v9" />
+    </>
+  ),
+  reloj: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7v5.2l3.4 2" />
+    </>
+  ),
+}
+
+export type NombreIcono = keyof typeof TRAZOS
+
+interface Props {
+  nombre: NombreIcono
+  tam?: number
+  className?: string
+}
+
+export function Icono({ nombre, tam = 18, className }: Props) {
+  return (
+    <svg
+      className={className}
+      width={tam}
+      height={tam}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {TRAZOS[nombre]}
+    </svg>
+  )
+}

@@ -1,0 +1,218 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CONVERSACIONES_DEMO } from '../datos/conversaciones'
+import {
+  ConsultaCancelada,
+  ErrorAgente,
+  configuracion,
+  ejecutarConsulta,
+  nuevoId,
+  uuid,
+} from '../servicios/agente'
+import type { Conversacion, EstadoAgente, Fenomeno, Mensaje } from '../tipos'
+import { ESTADO_INACTIVO } from '../tipos'
+
+const ERROR_GENERICO =
+  'No fue posible completar la consulta. Revisa la conexión con el endpoint del agente e inténtalo de nuevo.'
+
+function conversacionVacia(): Conversacion {
+  return {
+    id: nuevoId('conv'),
+    titulo: 'Conversación nueva',
+    actualizadaEn: Date.now(),
+    fijada: false,
+    fenomenos: [],
+    tablero: [],
+    mensajes: [],
+  }
+}
+
+/** Con el backend real no se mezcla el historial de prueba con respuestas reales. */
+function conversacionesIniciales(): Conversacion[] {
+  return configuracion().modo === 'demo' ? CONVERSACIONES_DEMO : [conversacionVacia()]
+}
+
+function movimientoReducido(): boolean {
+  if (document.documentElement.dataset.movimiento === 'reducido') return true
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+}
+
+function tituloDesde(pregunta: string): string {
+  const limpio = pregunta.trim().replace(/\s+/g, ' ')
+  if (limpio.length <= 46) return limpio
+  return `${limpio.slice(0, 44)}…`
+}
+
+export function useConversaciones() {
+  const [conversaciones, setConversaciones] = useState<Conversacion[]>(conversacionesIniciales)
+  const [activaId, setActivaId] = useState<string>(() => conversaciones[0].id)
+  const [estado, setEstado] = useState<EstadoAgente>(ESTADO_INACTIVO)
+  const controlador = useRef<AbortController | null>(null)
+  // Cada conversación es una sesión del backend (`session_id`, UUID).
+  const sesiones = useRef(new Map<string, string>())
+
+  const sesionDe = useCallback((conversacionId: string) => {
+    let sesion = sesiones.current.get(conversacionId)
+    if (!sesion) {
+      sesion = uuid()
+      sesiones.current.set(conversacionId, sesion)
+    }
+    return sesion
+  }, [])
+
+  const activa = useMemo(
+    () => conversaciones.find((c) => c.id === activaId) ?? conversaciones[0],
+    [conversaciones, activaId],
+  )
+
+  useEffect(() => () => controlador.current?.abort(), [])
+
+  const mutarActiva = useCallback(
+    (id: string, cambio: (c: Conversacion) => Conversacion) => {
+      setConversaciones((previas) => previas.map((c) => (c.id === id ? cambio(c) : c)))
+    },
+    [],
+  )
+
+  const cancelar = useCallback(() => {
+    controlador.current?.abort()
+    controlador.current = null
+    setEstado(ESTADO_INACTIVO)
+  }, [])
+
+  const nuevaConversacion = useCallback(() => {
+    cancelar()
+    const conversacion = conversacionVacia()
+    setConversaciones((previas) => [conversacion, ...previas])
+    setActivaId(conversacion.id)
+    return conversacion.id
+  }, [cancelar])
+
+  const seleccionar = useCallback(
+    (id: string) => {
+      if (id === activaId) return
+      cancelar()
+      setActivaId(id)
+    },
+    [activaId, cancelar],
+  )
+
+  const eliminar = useCallback(
+    (id: string) => {
+      setConversaciones((previas) => {
+        const restantes = previas.filter((c) => c.id !== id)
+        if (restantes.length === 0) {
+          const vacia = conversacionVacia()
+          setActivaId(vacia.id)
+          return [vacia]
+        }
+        if (id === activaId) setActivaId(restantes[0].id)
+        return restantes
+      })
+    },
+    [activaId],
+  )
+
+  const alternarFijada = useCallback((id: string) => {
+    setConversaciones((previas) =>
+      previas.map((c) => (c.id === id ? { ...c, fijada: !c.fijada } : c)),
+    )
+  }, [])
+
+  const quitarDelTablero = useCallback(
+    (conjuntoId: string) => {
+      mutarActiva(activaId, (c) => ({ ...c, tablero: c.tablero.filter((x) => x !== conjuntoId) }))
+    },
+    [activaId, mutarActiva],
+  )
+
+  const anadirAlTablero = useCallback(
+    (conjuntoId: string) => {
+      mutarActiva(activaId, (c) =>
+        c.tablero.includes(conjuntoId) ? c : { ...c, tablero: [conjuntoId, ...c.tablero] },
+      )
+    },
+    [activaId, mutarActiva],
+  )
+
+  const enviar = useCallback(
+    async (texto: string) => {
+      const pregunta = texto.trim()
+      if (!pregunta || estado.fase !== 'inactivo') return
+
+      const destino = activaId
+      const mensajeUsuario: Mensaje = {
+        id: nuevoId('msg'),
+        rol: 'usuario',
+        texto: pregunta,
+        creadoEn: Date.now(),
+      }
+
+      mutarActiva(destino, (c) => ({
+        ...c,
+        titulo: c.mensajes.length === 0 ? tituloDesde(pregunta) : c.titulo,
+        actualizadaEn: Date.now(),
+        mensajes: [...c.mensajes, mensajeUsuario],
+      }))
+
+      const ctrl = new AbortController()
+      controlador.current = ctrl
+
+      try {
+        const respuesta = await ejecutarConsulta(pregunta, {
+          senal: ctrl.signal,
+          alCambiarEstado: setEstado,
+          sesion: sesionDe(destino),
+          animar: !movimientoReducido(),
+        })
+        mutarActiva(destino, (c) => ({
+          ...c,
+          actualizadaEn: Date.now(),
+          mensajes: [...c.mensajes, respuesta],
+          tablero: [...new Set([...(respuesta.conjuntos ?? []), ...c.tablero])],
+          fenomenos: [
+            ...new Set([
+              ...c.fenomenos,
+              ...(respuesta.fuentes ?? [])
+                .map((f) => f.fenomeno)
+                .filter((f): f is Fenomeno => f !== undefined),
+            ]),
+          ].sort(),
+        }))
+      } catch (error) {
+        if (!(error instanceof ConsultaCancelada)) {
+          mutarActiva(destino, (c) => ({
+            ...c,
+            mensajes: [
+              ...c.mensajes,
+              {
+                id: nuevoId('msg'),
+                rol: 'agente',
+                texto: error instanceof ErrorAgente ? error.message : ERROR_GENERICO,
+                creadoEn: Date.now(),
+                fallido: true,
+              },
+            ],
+          }))
+        }
+      } finally {
+        controlador.current = null
+        setEstado(ESTADO_INACTIVO)
+      }
+    },
+    [activaId, estado.fase, mutarActiva, sesionDe],
+  )
+
+  return {
+    conversaciones,
+    activa,
+    estado,
+    enviar,
+    cancelar,
+    seleccionar,
+    nuevaConversacion,
+    eliminar,
+    alternarFijada,
+    quitarDelTablero,
+    anadirAlTablero,
+  }
+}

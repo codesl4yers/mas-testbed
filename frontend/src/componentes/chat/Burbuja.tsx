@@ -1,0 +1,62 @@
+import { hora } from '../../lib/formato'
+import { MAPA_CONJUNTOS } from '../../datos/conjuntos'
+import type { Mensaje } from '../../tipos'
+import { Icono } from '../ui/Icono'
+import { Fuentes } from './Fuentes'
+import { Metadata } from './Metadata'
+
+interface Props {
+  mensaje: Mensaje
+  /** Lleva el foco del tablero al conjunto que la respuesta montó. */
+  alVerEnTablero: (conjuntoId: string) => void
+}
+
+export function Burbuja({ mensaje, alVerEnTablero }: Props) {
+  const esUsuario = mensaje.rol === 'usuario'
+
+  return (
+    <article className={`mensaje ${esUsuario ? 'mensaje--usuario' : 'mensaje--agente'}`}>
+      <div
+        className={`mensaje__avatar ${esUsuario ? 'mensaje__avatar--usuario' : 'mensaje__avatar--agente'}`}
+        aria-hidden="true"
+      >
+        <Icono nombre={esUsuario ? 'persona' : 'agente'} tam={17} />
+      </div>
+
+      <div className="mensaje__cuerpo">
+        <header className="mensaje__cabecera">
+          <span className="mensaje__autor">{esUsuario ? 'Tú' : 'Asistente Ad Astra'}</span>
+          <time className="mensaje__hora mono" dateTime={new Date(mensaje.creadoEn).toISOString()}>
+            {hora(mensaje.creadoEn)}
+          </time>
+        </header>
+
+        <div className={`mensaje__texto ${mensaje.fallido ? 'mensaje__texto--error' : ''}`}>
+          {mensaje.texto.split('\n\n').map((parrafo, indice) => (
+            <p key={indice}>{parrafo}</p>
+          ))}
+        </div>
+
+        {mensaje.conjuntos && mensaje.conjuntos.length > 0 && (
+          <div className="mensaje__vistas">
+            <span className="mensaje__vistasRotulo">Enviado al tablero</span>
+            {mensaje.conjuntos.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className="btn btn--peq"
+                onClick={() => alVerEnTablero(id)}
+              >
+                <Icono nombre="grafica" tam={14} />
+                {MAPA_CONJUNTOS[id]?.titulo ?? id}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {mensaje.fuentes && <Fuentes fuentes={mensaje.fuentes} />}
+        {mensaje.metadata && <Metadata metadata={mensaje.metadata} />}
+      </div>
+    </article>
+  )
+}
