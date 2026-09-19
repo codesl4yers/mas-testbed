@@ -250,8 +250,6 @@ experimentos/
 
 # Salidas generadas por Claude (capturas, zips): no van al repo.
 Claude outputs/
-var/
-.pnpm-store/
-tmp/pdfs/
-tmp/testdeps/
-output/pdf/
+
+# Base local de usuarios e historial por usuario (app/usuarios)
+.datos/

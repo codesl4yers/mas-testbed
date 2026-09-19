@@ -5,7 +5,7 @@ import { MAPA_CONJUNTOS } from '../../datos/conjuntos'
 import type { Mensaje } from '../../tipos'
 import { Icono } from '../ui/Icono'
 import { AdjuntosDelMensaje } from './Adjuntos'
-import { Fuentes, type PeticionResaltado } from './Fuentes'
+import { Fuentes, idDocumento, type PeticionResaltado } from './Fuentes'
 import { Metadata } from './Metadata'
 import { VisualInforme } from '../informes/VisualInforme'
 
@@ -13,12 +13,17 @@ interface Props {
   mensaje: Mensaje
   /** Lleva el foco del tablero al conjunto que la respuesta montó. */
   alVerEnTablero: (conjuntoId: string) => void
+  /**
+   * Contesta una aclaración del agente. Solo llega en la aclaración vigente
+   * (el último mensaje, con el agente libre): las antiguas quedan como texto.
+   */
+  alResponder?: (texto: string) => void
 }
 
 // Sin avatar ni encabezado: quién habla se lee por el color y la alineación
 // de la burbuja (`.mensaje--usuario` / `.mensaje--agente`). El nombre y la
 // hora, que ya no se ven, se conservan como nombre accesible del turno.
-export function Burbuja({ mensaje, alVerEnTablero }: Props) {
+export function Burbuja({ mensaje, alVerEnTablero, alResponder }: Props) {
   const esUsuario = mensaje.rol === 'usuario'
   const [resaltado, setResaltado] = useState<PeticionResaltado | null>(null)
   const idPanel = `fuentes-${mensaje.id}`
@@ -46,7 +51,7 @@ export function Burbuja({ mensaje, alVerEnTablero }: Props) {
                     className="cita"
                     title={descripcionCita(segmento.fragmento)}
                     aria-label={descripcionCita(segmento.fragmento)}
-                    aria-controls={`${idPanel}-${segmento.fragmento.chunk_id}`}
+                    aria-controls={idDocumento(idPanel, segmento.fragmento.doc_id)}
                     onClick={() =>
                       setResaltado({ chunkId: segmento.fragmento.chunk_id, sello: Date.now() })
                     }
@@ -58,6 +63,28 @@ export function Burbuja({ mensaje, alVerEnTablero }: Props) {
             </p>
           ))}
         </div>
+
+        {mensaje.aclaracion && (
+          <div className="aclaracion" role="group" aria-label="Opciones para aclarar la pregunta">
+            <ul className="aclaracion__opciones">
+              {mensaje.aclaracion.opciones.map((opcion) => (
+                <li key={opcion}>
+                  <button
+                    type="button"
+                    className="aclaracion__opcion"
+                    disabled={!alResponder}
+                    onClick={() => alResponder?.(opcion)}
+                  >
+                    {opcion}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {alResponder && (
+              <p className="aclaracion__nota">O escribe tu respuesta con tus propias palabras.</p>
+            )}
+          </div>
+        )}
 
         {mensaje.conjuntos && mensaje.conjuntos.length > 0 && (
           <div className="mensaje__vistas">

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CONVERSACIONES_DEMO } from '../datos/conversaciones'
+import * as cuentas from '../servicios/cuentas'
 import {
   ConsultaCancelada,
   ErrorAgente,
@@ -48,8 +49,22 @@ function tituloDesde(pregunta: string): string {
   return `${limpio.slice(0, 44)}…`
 }
 
-export function useConversaciones() {
+/** Pausa antes de guardar: mientras la respuesta se anima llegan muchos cambios. */
+const ESPERA_GUARDADO_MS = 600
+
+/** Lo que se guarda en el servidor: el mismo objeto, sin estados de la pantalla. */
+const huella = (c: Conversacion) => JSON.stringify(c)
+
+/**
+ * Conversaciones del usuario que tiene la sesión abierta. Con `persistir`, se
+ * cargan de `GET /conversaciones` al montar y cada cambio se guarda en el
+ * servidor: el historial es de cada usuario y nadie ve el de otro. Una
+ * conversación vacía no se guarda hasta que tiene un mensaje.
+ */
+export function useConversaciones({ persistir = false }: { persistir?: boolean } = {}) {
   const [conversaciones, setConversaciones] = useState<Conversacion[]>(conversacionesIniciales)
+  const [cargando, setCargando] = useState(persistir)
+  const guardadas = useRef(new Map<string, string>())
   const [activaId, setActivaId] = useState<string>(() => conversaciones[0].id)
   const [estado, setEstado] = useState<EstadoAgente>(ESTADO_INACTIVO)
   const controlador = useRef<AbortController | null>(null)
@@ -66,6 +81,49 @@ export function useConversaciones() {
     }
     return sesion
   }, [])
+
+  // Carga del historial propio. Las conversaciones guardadas traen su sesión
+  // del backend, así que el contexto sigue donde se dejó.
+  useEffect(() => {
+    if (!persistir) return
+    let vigente = true
+    cuentas
+      .misConversaciones()
+      .then((propias) => {
+        if (!vigente || propias.length === 0) return
+        for (const c of propias) {
+          guardadas.current.set(c.id, huella(c))
+          if (c.sesion) sesiones.current.set(c.id, { ...c.sesion })
+        }
+        const vacia = conversacionVacia()
+        setConversaciones([vacia, ...propias])
+        setActivaId(vacia.id)
+      })
+      .catch(() => {
+        // Sin historial se puede seguir conversando; lo nuevo se intentará guardar.
+      })
+      .finally(() => {
+        if (vigente) setCargando(false)
+      })
+    return () => {
+      vigente = false
+    }
+  }, [persistir])
+
+  // Guardado: solo lo que cambió desde la última vez y tiene mensajes.
+  useEffect(() => {
+    if (!persistir || cargando) return
+    const temporizador = window.setTimeout(() => {
+      for (const c of conversaciones) {
+        if (c.mensajes.length === 0) continue
+        const actual = huella(c)
+        if (guardadas.current.get(c.id) === actual) continue
+        guardadas.current.set(c.id, actual)
+        void cuentas.guardarConversacion(c).catch(() => guardadas.current.delete(c.id))
+      }
+    }, ESPERA_GUARDADO_MS)
+    return () => window.clearTimeout(temporizador)
+  }, [conversaciones, persistir, cargando])
 
   const activa = useMemo(
     () => conversaciones.find((c) => c.id === activaId) ?? conversaciones[0],
@@ -149,6 +207,7 @@ export function useConversaciones() {
 
   const eliminar = useCallback(
     (id: string) => {
+      if (persistir && guardadas.current.delete(id)) void cuentas.borrarConversacion(id).catch(() => {})
       setConversaciones((previas) => {
         const restantes = previas.filter((c) => c.id !== id)
         if (restantes.length === 0) {
@@ -160,7 +219,7 @@ export function useConversaciones() {
         return restantes
       })
     },
-    [activaId],
+    [activaId, persistir],
   )
 
   const alternarFijada = useCallback((id: string) => {
@@ -228,6 +287,7 @@ export function useConversaciones() {
         mutarActiva(destino, (c) => ({
           ...c,
           actualizadaEn: Date.now(),
+          sesion: { id: sesion.id, hash: sesion.hash },
           mensajes: [...c.mensajes, respuesta],
           tablero: [...new Set([...(respuesta.conjuntos ?? []), ...c.tablero])],
           fenomenos: [
@@ -265,6 +325,7 @@ export function useConversaciones() {
 
   return {
     conversaciones,
+    cargando,
     activa,
     estado,
     enviar,

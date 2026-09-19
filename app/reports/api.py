@@ -49,7 +49,13 @@ def configured_store():
     return store()
 
 
-def identity(authorization):
+def identity(authorization, request: Request | None = None):
+    if request is not None:
+        token = authorization[7:] if authorization.startswith("Bearer ") else ""
+        users = getattr(request.app.state, "usuarios", None)
+        current = users.usuario_de_token(token) if users is not None else None
+        if current is not None:
+            return current.usuario
     if not accounts() and not store().list_users():
         raise HTTPException(503, "El administrador debe configurar las cuentas de informes.")
     if not authorization.startswith("Bearer "):
@@ -175,7 +181,7 @@ async def user_state(username: str,activo: bool,authorization: str = Header(defa
 
 @router.post("/adjuntos", status_code=201)
 async def attachment(request: Request, archivo: UploadFile = File(...), authorization: str = Header(default="")):
-    user = identity(authorization)
+    user = identity(authorization, request)
     from app.main import subir_adjunto
     result = await subir_adjunto(request, archivo)
     store().own_attachment(result["adjunto_id"],user,True)
@@ -197,20 +203,20 @@ async def card(request: Request):
 
 
 @router.get("/conversaciones")
-async def conversations(authorization: str = Header(default="")):
-    return store().list_conversations(identity(authorization))
+async def conversations(request: Request, authorization: str = Header(default="")):
+    return store().list_conversations(identity(authorization, request))
 
 
 @router.get("/conversaciones/{cid}")
-async def conversation(cid: UUID, authorization: str = Header(default="")):
-    user = identity(authorization)
+async def conversation(cid: UUID, request: Request, authorization: str = Header(default="")):
+    user = identity(authorization, request)
     row = own(cid, user)
     return {"id": str(cid), "titulo": row[1], "turnos": store().turns(str(cid))}
 
 
 @router.post("/chat")
 async def chat(payload: ChatRequest, request: Request, authorization: str = Header(default="")):
-    user = identity(authorization)
+    user = identity(authorization, request)
     if payload.session_id is None:
         raise HTTPException(422, "La conversación requiere session_id.")
     cid = str(payload.session_id)
@@ -274,7 +280,7 @@ async def chat(payload: ChatRequest, request: Request, authorization: str = Head
 
 @router.post("/conversaciones/{cid}/exportar")
 async def export(cid: UUID, payload: ExportRequest, request: Request, authorization: str = Header(default="")):
-    user = identity(authorization)
+    user = identity(authorization, request)
     _, title = own(cid,user)
     all_turns = store().turns(str(cid))
     if not all_turns or payload.hasta_turno > len(all_turns):
@@ -307,8 +313,8 @@ async def export(cid: UUID, payload: ExportRequest, request: Request, authorizat
 
 
 @router.get("/exportaciones/{eid}/download")
-async def download(eid: UUID, authorization: str = Header(default="")):
-    row = store().export(str(eid),identity(authorization))
+async def download(eid: UUID, request: Request, authorization: str = Header(default="")):
+    row = store().export(str(eid),identity(authorization, request))
     if not row:
         raise HTTPException(404,"Exportación no encontrada.")
     return Response(row[0],media_type="application/pdf",headers={"Content-Disposition":f'attachment; filename="orion-{eid}.pdf"',"Cache-Control":"no-store", "X-Content-Type-Options":"nosniff"})

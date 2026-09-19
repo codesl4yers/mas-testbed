@@ -10,16 +10,24 @@ from uuid import uuid4
 
 from fastapi import FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.adjuntos import extraccion
 from app.agent_card import construir_ficha
 from app.contracts import ChatRequest, ChatResponse
-from app.conversation.store import NullSessionStore, PostgresSessionStore, SessionStore
+from app.documentos import CatalogoDocumentos, ruta_documentos
+from app.conversation.store import (
+    MemorySessionStore,
+    NullSessionStore,
+    PostgresSessionStore,
+    SessionStore,
+)
 from app.model_client import ModelClient
 from app.retrieval import RetrievalIndex
 from app.service import AgentService
-from app.settings import Settings, origenes_cors
+from app.settings import Settings, origenes_cors, ruta_usuarios
+from app.usuarios import AlmacenUsuarios
+from app.usuarios import router as router_usuarios
 from app.reports.api import router as reports_router
 
 log = logging.getLogger(__name__)
@@ -42,6 +50,8 @@ async def abrir_historial(
     motivo = settings.motivo_historial_no_disponible()
     if motivo:
         return NullSessionStore(), {"activo": True, "estado": "no_disponible", "error": motivo}
+    if settings.historial_almacen == "memoria":
+        return MemorySessionStore(), {"activo": True, "estado": "listo", "error": None, "almacen": "memoria"}
     store = PostgresSessionStore(settings.postgres_dsn)
     try:
         await asyncio.to_thread(store.abrir, timeout)
@@ -55,11 +65,37 @@ async def abrir_historial(
     return store, {"activo": True, "estado": "listo", "error": None}
 
 
+def abrir_usuarios() -> AlmacenUsuarios:
+    """Abre la base de usuarios; si no se puede, usa una en memoria.
+
+    Una carpeta sin permisos o un volumen mal montado no pueden tumbar la API:
+    /chat lo puntúa el evaluador. En memoria se entra igual (admin/123), pero
+    las altas se pierden al reiniciar, y así lo dice el registro.
+    """
+    ruta = ruta_usuarios()
+    try:
+        return AlmacenUsuarios(ruta)
+    except Exception as error:  # noqa: BLE001
+        log.error(
+            "no se pudo abrir la base de usuarios en %s (%s: %s); se usa una en memoria "
+            "y las altas se perderán al reiniciar",
+            ruta, type(error).__name__, error,
+        )
+        return AlmacenUsuarios(":memory:")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     store: SessionStore = NullSessionStore()
+    # El acceso va antes y aparte del índice: si FAISS no carga, se puede
+    # seguir entrando y administrando usuarios.
+    app.state.usuarios = abrir_usuarios()
+    app.state.documentos = CatalogoDocumentos(None, None)
     try:
         settings = Settings.from_env()
+        app.state.documentos = CatalogoDocumentos(
+            settings.ruta_datos / "metadata.jsonl", ruta_documentos()
+        )
         retrieval = RetrievalIndex(settings)
         retrieval.load()
         store, app.state.historial = await abrir_historial(settings)
@@ -69,8 +105,10 @@ async def lifespan(app: FastAPI):
         app.state.startup_error = None
     except Exception as error:  # health explica el fallo sin anunciar readiness
         app.state.startup_error = f"{type(error).__name__}: {error}"
+        log.exception("fallo durante la inicializacion del servicio")
     yield
     await store.cerrar()
+    app.state.usuarios.cerrar()
 
 
 app = FastAPI(
@@ -81,17 +119,18 @@ app = FastAPI(
     redoc_url=None,
 )
 
-# El frontend vive en otro dominio: el navegador solo necesita GET y POST con
-# JSON. /trace queda fuera porque X-Admin-Token no se autoriza como cabecera.
+# El frontend vive en otro dominio. Authorization lleva el token de sesión
+# (no cookies, por eso sin credenciales); PUT y DELETE son del historial por
+# usuario. /trace queda fuera porque X-Admin-Token no se autoriza como cabecera.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origenes_cors(),
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Content-Type", "Authorization"],
     allow_credentials=False,
     max_age=600,
 )
-
+app.include_router(router_usuarios)
 app.include_router(reports_router)
 
 
@@ -120,12 +159,41 @@ async def health(request: Request) -> JSONResponse:
                 "presupuesto_usd_por_turno": "0.500000",
                 "reformulacion": settings.reformulacion_activa,
                 "filtro_ruido": settings.filtrar_ruido,
+                "agente_autonomo": settings.agente_autonomo,
+                "esfuerzo_rag": settings.esfuerzo_rag,
+                "vueltas_agente": settings.vueltas_agente,
                 "ocr": _estado_ocr(),
                 "max_adjunto_mb": settings.max_adjunto_bytes // (1024 * 1024),
             },
             "historial": getattr(request.app.state, "historial", HISTORIAL_APAGADO),
         }
     )
+
+
+@app.get("/documentos")
+async def documentos_disponibles(
+    request: Request, ids: str = Query(default="", max_length=2000)
+) -> dict[str, Any]:
+    """Qué documentos citados se pueden abrir, para no ofrecer enlaces rotos."""
+    catalogo: CatalogoDocumentos = request.app.state.documentos
+    pedidos = [i for i in dict.fromkeys(ids.split(",")) if i][:50]
+    disponibles = await asyncio.to_thread(catalogo.disponibles, pedidos)
+    return {"activo": catalogo.activo, "documentos": disponibles}
+
+
+@app.get("/documentos/{doc_id}")
+async def abrir_documento(doc_id: str, request: Request) -> FileResponse:
+    """El archivo original de un documento del corpus, para abrirlo en el navegador.
+
+    Es público como el resto de la API de lectura: un enlace no puede llevar
+    la cabecera Authorization, y el corpus es el material del reto.
+    """
+    catalogo: CatalogoDocumentos = request.app.state.documentos
+    archivo = await asyncio.to_thread(catalogo.archivo, doc_id)
+    if archivo is None:
+        raise HTTPException(status_code=404, detail="documento no disponible")
+    # inline: el PDF se abre en la pestaña en vez de descargarse.
+    return FileResponse(archivo, filename=archivo.name, content_disposition_type="inline")
 
 
 @app.get("/agent-card")

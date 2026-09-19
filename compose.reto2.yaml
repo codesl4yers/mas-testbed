@@ -1,0 +1,32 @@
+# Reto 2: un solo contenedor (interfaz + API). Abrir http://localhost:9000
+services:
+  reto2:
+    build:
+      context: .
+      dockerfile: Dockerfile.reto2
+      target: local
+    ports:
+      - "9000:9000"
+    env_file:
+      - .env.local
+    environment:
+      RUTA_DATOS: /datos
+      # .env.local puede traer los valores del Reto 1; aquí mandan los del Reto 2.
+      AGENTE_AUTONOMO: "true"
+      HISTORIAL_ACTIVO: "true"
+      HISTORIAL_ALMACEN: memoria
+      # Usuarios e historial por usuario: persisten en el volumen (ver compose.yaml).
+      USUARIOS_DB: /home/appuser/usuarios.sqlite3
+      # Documentos originales para el enlace «abrir archivo» del panel de fuentes.
+      # Sin la carpeta, el panel muestra los documentos sin enlace.
+      RUTA_DOCUMENTOS: /documentos
+    volumes:
+      - ./base_vectorial/encoder_granite-embedding-311m-multilingual-r2:/datos:ro
+      - hf-cache-reto2:/cache/huggingface
+      - usuarios-reto2:/home/appuser
+      - ./base_documental:/documentos:ro
+    restart: unless-stopped
+
+volumes:
+  hf-cache-reto2:
+  usuarios-reto2:

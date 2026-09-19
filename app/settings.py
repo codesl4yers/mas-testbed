@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -10,6 +11,12 @@ MODELOS_ADMITIDOS = (
     "Meta Llama 3.3 70B Instruct",
     "Qwen3-Next-80B-A3B",
 )
+
+
+ALMACENES_HISTORIAL = ("postgres", "memoria")
+
+# Pasos de planificacion del agente autonomo por nivel de esfuerzo del RAG.
+VUELTAS_POR_ESFUERZO = {"medium": 3, "high": 5}
 
 
 # Origenes del frontend en desarrollo (vite dev y vite preview).
@@ -35,6 +42,18 @@ def origenes_cors() -> list[str]:
     if "*" in origenes:
         raise ValueError("CORS_ORIGINS no admite '*': declara los dominios del frontend")
     return origenes
+
+
+def ruta_usuarios() -> Path:
+    """Base SQLite de usuarios e historial por usuario (``USUARIOS_DB``).
+
+    En Docker conviene apuntarla a un volumen: sin él, cada despliegue vuelve
+    a dejar solo al administrador de fábrica.
+    """
+    valor = os.getenv("USUARIOS_DB", "").strip()
+    if valor:
+        return Path(valor)
+    return Path(__file__).resolve().parents[1] / ".datos" / "usuarios.sqlite3"
 
 
 def _entero(nombre: str, defecto: int, minimo: int = 1) -> int:
@@ -103,6 +122,9 @@ class Settings:
     # Historial conversacional (plan §13). Solo actua con sesion: el evaluador
     # no manda `session_id`, asi que nunca lo ve.
     historial_activo: bool = False
+    # Donde vive el historial: "postgres" (durable, cadena en la base) o
+    # "memoria" (proceso actual; se pierde al reiniciar, pero no exige base).
+    historial_almacen: str = "postgres"
     postgres_dsn: str = ""
     historial_hmac_key: str = ""
     historial_ventana_turnos: int = 4
@@ -118,6 +140,21 @@ class Settings:
     max_adjunto_bytes: int = 15 * 1024 * 1024
     max_adjuntos_por_turno: int = 4
     max_chars_adjunto: int = 12000
+    # Agente RAG autonomo (Reto 2): planifica, reformula, busca varias veces y
+    # puede pedir una aclaracion. Apagado, el flujo es exactamente el de antes.
+    agente_autonomo: bool = False
+    max_tokens_planificador: int = 320
+    # Cuanto espera una aclaracion pendiente la respuesta del usuario.
+    aclaracion_vida_s: int = 900
+
+    @property
+    def vueltas_agente(self) -> int:
+        """Pasos de planificacion del agente autonomo: lo que mueve el esfuerzo.
+
+        Llama 3.3 no tiene un parametro de razonamiento; el esfuerzo se traduce
+        en cuantas veces puede el agente volver a pensar y buscar.
+        """
+        return VUELTAS_POR_ESFUERZO[self.esfuerzo_rag]
 
     @property
     def clave_hmac(self) -> bytes:
@@ -131,7 +168,7 @@ class Settings:
         """
         if not self.historial_activo:
             return None
-        if not self.postgres_dsn:
+        if self.historial_almacen == "postgres" and not self.postgres_dsn:
             return "falta POSTGRES_DSN"
         if len(self.clave_hmac) < 32:
             return "HISTORIAL_HMAC_KEY debe tener al menos 32 bytes"
@@ -177,6 +214,15 @@ class Settings:
         if esfuerzo_rag not in {"medium", "high"}:
             raise ValueError("ESFUERZO_RAG debe ser medium o high")
 
+        historial_activo = _booleano("HISTORIAL_ACTIVO", False)
+        almacen = os.getenv("HISTORIAL_ALMACEN", "postgres").strip().lower()
+        if almacen not in ALMACENES_HISTORIAL:
+            raise ValueError(f"HISTORIAL_ALMACEN debe ser uno de {ALMACENES_HISTORIAL}")
+        clave_hmac = os.getenv("HISTORIAL_HMAC_KEY", "")
+        if historial_activo and almacen == "memoria" and not clave_hmac:
+            # La cadena vive y muere con el proceso: una clave del proceso basta.
+            clave_hmac = secrets.token_hex(32)
+
         presupuesto = _decimal("PRESUPUESTO_USD_POR_TURNO", "0.500000")
         if presupuesto != Decimal("0.500000"):
             raise ValueError("PRESUPUESTO_USD_POR_TURNO debe ser exactamente 0.500000")
@@ -208,9 +254,10 @@ class Settings:
             endpoint_publico=os.getenv("ENDPOINT_PUBLICO", "").strip().rstrip("/"),
             filtrar_ruido=_booleano("FILTRAR_RUIDO", False),
             reformulacion_activa=_booleano("REFORMULACION_ACTIVA", False),
-            historial_activo=_booleano("HISTORIAL_ACTIVO", False),
+            historial_activo=historial_activo,
+            historial_almacen=almacen,
             postgres_dsn=os.getenv("POSTGRES_DSN", ""),
-            historial_hmac_key=os.getenv("HISTORIAL_HMAC_KEY", ""),
+            historial_hmac_key=clave_hmac,
             historial_ventana_turnos=_entero("HISTORIAL_VENTANA_TURNOS", 4),
             historial_compactar_desde=_entero("HISTORIAL_COMPACTAR_DESDE", 7),
             historial_turnos_a_compactar=_entero("HISTORIAL_TURNOS_A_COMPACTAR", 4),
@@ -222,4 +269,7 @@ class Settings:
             max_adjunto_bytes=_entero("MAX_ADJUNTO_BYTES", 15 * 1024 * 1024),
             max_adjuntos_por_turno=_entero("MAX_ADJUNTOS_POR_TURNO", 4),
             max_chars_adjunto=_entero("MAX_CHARS_ADJUNTO", 12000),
+            agente_autonomo=_booleano("AGENTE_AUTONOMO", False),
+            max_tokens_planificador=_entero("MAX_TOKENS_PLANIFICADOR", 320),
+            aclaracion_vida_s=_entero("ACLARACION_VIDA_S", 900),
         )

@@ -168,28 +168,38 @@ publica en **otro dominio** del mismo servidor, así que:
 - la API autoriza ese dominio con `CORS_ORIGINS` (lista separada por comas;
   sin la variable solo acepta `localhost:5173` y `:4173`).
 
-### Acceso y usuarios — MAQUETA
+### Acceso y usuarios
 
-La interfaz arranca en una pantalla de acceso y **no admite registro abierto**:
-el alta la hace un administrador desde su propio módulo, a mano o subiendo un
-CSV. Cada usuario ve su propio historial de conversaciones.
+La interfaz arranca en una pantalla de acceso y **no admite registro abierto**.
+El único usuario de fábrica es **`admin` / `123`** (se crea al arrancar si no
+existe). Hay dos roles: **`admin`** (Administrador) y **`usuario`** (normal).
+Los demás los da de alta un administrador desde la vista *Usuarios* (tercera
+pestaña de la barra, solo visible para el admin):
 
-Nada de esto tiene lógica todavía. En concreto:
+- **a mano**, con usuario, nombre, correo, rol (obligatorio) y contraseña
+  inicial;
+- **en bloque**, descargando la plantilla `.xlsx` que genera el sistema
+  (`GET /usuarios/plantilla`: hoja `usuarios` solo con la cabecera `usuario ·
+  nombre · correo · rol · clave`, y un ejemplo en la hoja `instrucciones`),
+  llenándola y subiéndola. El servidor valida cada fila y enseña los avisos
+  antes de confirmar —«ya existe en el sistema», «repetido en el archivo
+  (línea N)», «falta el rol»…—; solo se dan de alta las filas sin problemas.
 
-- **No hay autenticación.** `useSesion` comprueba que el usuario exista en
-  `src/datos/usuarios.ts` y esté activo; acepta cualquier contraseña y no
-  guarda ninguna. La pantalla de acceso lo dice en un aviso visible.
-- **El padrón vive en `localStorage`**, no en una base. Un alta no envía
-  invitación ni crea credenciales.
-- **El CSV sí se lee** en el navegador (`src/lib/padron.ts`) porque sin ver las
-  filas y sus avisos la pantalla no se puede juzgar. El `.xlsx` se reconoce
-  pero no se abre: es un ZIP con XML y su lectura va en el backend.
-- **El historial por usuario** solo se separa en la maqueta remontando el
-  escritorio al cambiar de sesión. El de verdad es el de `session_id` en
-  PostgreSQL, y está sin conectar.
+Solo un administrador puede crear otro administrador. Una base creada con el
+antiguo rol `analista` se migra sola a `usuario` al arrancar.
 
-Usuarios de prueba: `admin` (administrador) y `l.moreno`, `j.castillo`
-(analistas). `p.restrepo` está inactivo, para poder ver ese caso.
+Cada usuario tiene un `id` (UUID) único y su propio historial de
+conversaciones (`GET/PUT/DELETE /conversaciones`): nadie ve el de otro.
+
+- Todo vive en SQLite (`USUARIOS_DB`, por defecto `.datos/usuarios.sqlite3`),
+  aparte del PostgreSQL del historial conversacional. En Docker va en el
+  volumen `usuarios`; sin él, cada despliegue vuelve a dejar solo al admin.
+- Contraseñas con scrypt y sal; el token de sesión (12 h) viaja en
+  `Authorization: Bearer` y en la base solo se guarda su SHA-256.
+  Desactivar una cuenta la saca en su siguiente petición.
+- `/chat` sigue abierto: el evaluador no manda credenciales.
+- En modo demo (`VITE_MODO_DEMO=true`) solo existe `admin` / `123` simulado y
+  el historial no se guarda.
 
 ```bash
 # API sin índice ni encoder (recuperación léxica sobre resultados.jsonl)
@@ -203,6 +213,46 @@ docker compose up --build             # API :8000 + interfaz :8080
 ```
 
 Detalle del contrato, pruebas y despliegue en [`frontend/README.md`](frontend/README.md).
+
+### Contenedor único del Reto 2 (puerto 9000)
+
+[`Dockerfile.reto2`](Dockerfile.reto2) empaqueta interfaz y API en una sola
+imagen. nginx sirve la interfaz en el **9000** y reenvía `/api/*` a la API, que
+escucha solo en `127.0.0.1:8000` dentro del contenedor: el navegador ve un único
+origen, la API no se publica y no hace falta `CORS_ORIGINS`. La interfaz se
+construye con `VITE_ENDPOINT_AGENTE=/api`.
+
+```bash
+docker compose -f compose.reto2.yaml up --build   # http://localhost:9000
+```
+
+Sin `--target`, `docker build -f Dockerfile.reto2 .` produce la variante de
+producción, con el encoder Granite horneado. Los archivos de nginx y el
+arranque están en [`deploy/reto2/`](deploy/reto2/). El índice no va en la
+imagen: se monta en `/datos` (en Coolify, el mismo volumen persistente del
+despliegue anterior sirve).
+
+### Agente autónomo (Reto 2)
+
+Con `AGENTE_AUTONOMO=true` (encendido en `Dockerfile.reto2`), el Agente RAG deja
+de buscar una sola vez con la frase literal. Antes de cada paso, una llamada de
+planificación ([`app/planificador.py`](app/planificador.py)) decide:
+
+- **buscar**: interpreta la pregunta con el historial («y en latam?» → «impacto
+  de El Niño en América Latina») y lanza de 1 a 3 consultas reformuladas;
+  si la evidencia es ruido, prueba otro ángulo del mismo tema;
+- **responder**: elige los fragmentos que de verdad sirven (`seleccionar_evidencia`)
+  y redacta de forma proactiva: lo que sí sustenta, con citas, y qué falta;
+- **preguntar** (`preguntar_usuario`): si la pregunta admite lecturas muy
+  distintas, devuelve una pregunta con 2 a 4 opciones que la interfaz pinta como
+  botones (`metadata.aclaracion`, `metadata.estado = "aclaracion"`). La
+  respuesta del usuario retoma la pregunta original.
+
+`ESFUERZO_RAG` fija las vueltas (medium = 3, high = 5) y el tope de USD 0,50
+por turno sigue mandando. Sin `session_id` (el evaluador) nunca se pregunta, y
+solo se pregunta antes de tener evidencia. Con el interruptor apagado, el flujo
+y el JSON son exactamente los del Reto 1. La traza lo registra en `agente`:
+pasos, consultas, interpretación y desenlace.
 
 ## Pipeline completo
 

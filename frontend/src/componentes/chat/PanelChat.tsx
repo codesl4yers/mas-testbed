@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { Adjunto, Conversacion, EstadoAgente as Estado } from '../../tipos'
-import { Icono } from '../ui/Icono'
+import { Bienvenida } from './Bienvenida'
 import { Burbuja } from './Burbuja'
 import { EstadoAgente } from './EstadoAgente'
 import { Redactor } from './Redactor'
@@ -26,32 +26,32 @@ export function PanelChat({ conversacion, estado, alEnviar, alCancelar, alVerEnT
   const ocupado = estado.fase !== 'inactivo'
   const vacia = conversacion.mensajes.length === 0
 
-  // Se mantiene el hilo al final mientras llegan mensajes y texto parcial.
+  // Se mantiene el hilo al final mientras llegan mensajes y texto parcial. En
+  // una conversación vacía no: ahí el desplazamiento dejaba el saludo fuera de
+  // la pantalla en móvil, que es justo lo primero que hay que ver.
   useEffect(() => {
+    if (vacia) return
     fin.current?.scrollIntoView({ block: 'end' })
-  }, [conversacion.mensajes.length, estado.fase, estado.parcial, estado.hallazgos.length])
+  }, [vacia, conversacion.mensajes.length, estado.fase, estado.parcial, estado.hallazgos.length])
 
   return (
     <section className="chat" id="contenido" aria-label="Conversación con Orión">
       <div className="chat__hilo scroll">
         {vacia ? (
-          <div className="bienvenida">
-            <span className="bienvenida__sello" aria-hidden="true">
-              <Icono nombre="agente" tam={26} />
-            </span>
-            <h2 className="bienvenida__titulo">Habla con Orión</h2>
-            <p className="bienvenida__texto">
-              Orión consulta las fuentes con el agente RAG. Inicia sesión desde Exportar
-              para guardar tus conversaciones y obtener tablas, gráficas, mapas de calor
-              e información geoespacial cuando haya datos verificables. Cada dato conserva su{' '}
-              <code>doc_id</code> y <code>chunk_id</code>.
-            </p>
-          </div>
+          <Bienvenida alEnviar={alEnviar} />
         ) : (
           <div className="chat__mensajes" role="log" aria-live="polite" aria-relevant="additions text">
-            {conversacion.mensajes.map((mensaje) => (
-              <Burbuja key={mensaje.id} mensaje={mensaje} alVerEnTablero={alVerEnTablero} />
-            ))}
+            {conversacion.mensajes.map((mensaje, indice) => {
+              const vigente = !ocupado && indice === conversacion.mensajes.length - 1
+              return (
+                <Burbuja
+                  key={mensaje.id}
+                  mensaje={mensaje}
+                  alVerEnTablero={alVerEnTablero}
+                  alResponder={vigente && mensaje.aclaracion ? (texto) => alEnviar(texto) : undefined}
+                />
+              )
+            })}
             <EstadoAgente estado={estado} />
           </div>
         )}

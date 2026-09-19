@@ -11,6 +11,11 @@ import httpx
 from app.settings import Settings
 
 
+# Llamadas cuya salida se parsea como JSON: se le pide al proveedor que lo
+# garantice en vez de confiar en que el modelo no agregue prosa.
+PROPOSITOS_JSON = frozenset({"orchestrator", "planner", "composer"})
+
+
 @dataclass(frozen=True)
 class ModelResult:
     text: str
@@ -39,7 +44,7 @@ class ModelClient:
             "max_tokens": max_tokens,
             "temperature": 0,
         }
-        if purpose in {"orchestrator", "composer"}:
+        if purpose in PROPOSITOS_JSON:
             # LiteLLM traduce este contrato al proveedor. En Llama 3.3 evita
             # que el modelo responda la pregunta en prosa e ignore el routing.
             payload["response_format"] = {"type": "json_object"}
@@ -78,6 +83,13 @@ class ModelClient:
                     "confidence": 1.0,
                 }
             )
+        elif purpose == "planner":
+            # Sin modelo no hay criterio: busca una vez con la pregunta y responde.
+            if "EVIDENCIA_ACUMULADA: ninguna" in user:
+                pregunta = user.split("PREGUNTA:\n", 1)[-1].split("\n\n", 1)[0]
+                text = json.dumps({"accion": "buscar", "consultas": [pregunta], "razon": "simulado"})
+            else:
+                text = json.dumps({"accion": "responder", "evidencia": [], "razon": "simulado"})
         else:
             text = (
                 "[MODO MVP SIMULADO] Se recuperaron fuentes pertinentes. "

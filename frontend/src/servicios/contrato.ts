@@ -1,4 +1,5 @@
 import type {
+  Aclaracion,
   Adjunto,
   Fenomeno,
   Fragmento,
@@ -108,6 +109,8 @@ export interface RespuestaChat {
     modo_simulado: boolean
     /** Solo con historial activo en el backend. */
     sesion?: SesionRespuesta
+    /** Solo cuando el agente autónomo pidió aclarar la pregunta. */
+    aclaracion?: Aclaracion
   }
 }
 
@@ -140,6 +143,11 @@ export type SaludApi =
   | { estado: 'no_listo'; error: string }
 
 export const HERRAMIENTA_RECUPERACION = 'buscar_corpus'
+/**
+ * Con el agente autónomo hay varias búsquedas por turno; la evidencia final la
+ * declara esta herramienta, en el mismo orden que `retrieval_context`.
+ */
+export const HERRAMIENTA_SELECCION = 'seleccionar_evidencia'
 
 function esObjeto(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === 'object' && valor !== null && !Array.isArray(valor)
@@ -176,11 +184,14 @@ function formatoDe(valor: unknown, fuente: string): string | undefined {
 
 /**
  * Reconstruye los fragmentos citados. La traza (doc_id, chunk_id, fuente,
- * score) viaja en el `output` de `buscar_corpus` y el texto en
- * `retrieval_context`, ambos en el mismo orden.
+ * score) viaja en el `output` de `seleccionar_evidencia` —o, sin agente
+ * autónomo, de la única `buscar_corpus`— y el texto en `retrieval_context`,
+ * ambos en el mismo orden.
  */
 export function fragmentosDesde(evaluacion: RespuestaChat['evaluacion']): Fragmento[] {
-  const herramienta = evaluacion.tools_called.find((t) => t.name === HERRAMIENTA_RECUPERACION)
+  const herramienta =
+    evaluacion.tools_called.find((t) => t.name === HERRAMIENTA_SELECCION) ??
+    evaluacion.tools_called.find((t) => t.name === HERRAMIENTA_RECUPERACION)
   if (!herramienta) return []
 
   let registros: unknown
@@ -231,11 +242,26 @@ export function metadataDesde(metadata: RespuestaChat['metadata']): MetadataResp
   }
 }
 
+/** Una aclaración bien formada, o nada: mejor texto plano que botones rotos. */
+function aclaracionDesde(valor: unknown): Aclaracion | undefined {
+  if (!esObjeto(valor) || typeof valor.pregunta !== 'string' || !Array.isArray(valor.opciones)) {
+    return undefined
+  }
+  const opciones = valor.opciones.filter(
+    (opcion): opcion is string => typeof opcion === 'string' && opcion.trim() !== '',
+  )
+  return opciones.length ? { pregunta: valor.pregunta, opciones } : undefined
+}
+
 export function mensajeDesde(respuesta: RespuestaChat, id: string, creadoEn: number): Mensaje {
+  const aclaracion = aclaracionDesde(respuesta.metadata.aclaracion)
   return {
     id,
     rol: 'agente',
-    texto: respuesta.respuesta,
+    // `respuesta` también lista las opciones, para clientes sin botones; aquí
+    // se pintan como botones, así que el texto es solo la pregunta.
+    texto: aclaracion ? aclaracion.pregunta : respuesta.respuesta,
+    ...(aclaracion ? { aclaracion } : {}),
     creadoEn,
     fuentes: fragmentosDesde(respuesta.evaluacion),
     metadata: metadataDesde(respuesta.metadata),

@@ -200,6 +200,36 @@
         "hash_cabeza": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
         "persistido": { "type": "boolean" }
       }
+    },
+    "agente": {
+      "description": "1.2 — Ciclo del Agente RAG autónomo (AGENTE_AUTONOMO). Nulo si el turno siguió el flujo clásico.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["vueltas_maximas", "pasos", "consultas", "pregunta_interpretada", "aclaracion_recibida", "desenlace"],
+      "properties": {
+        "vueltas_maximas": { "type": "integer", "minimum": 1 },
+        "pasos": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["vuelta", "accion"],
+            "properties": {
+              "vuelta": { "type": "integer", "minimum": 1 },
+              "accion": { "enum": ["buscar", "responder", "preguntar"] },
+              "interpretacion": { "type": "string", "maxLength": 500 },
+              "consultas": { "type": "array", "items": { "type": "string", "maxLength": 500 } },
+              "evidencia": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+              "razon": { "type": "string", "maxLength": 500 },
+              "corregida": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "consultas": { "type": "array", "items": { "type": "string", "maxLength": 500 } },
+        "pregunta_interpretada": { "type": ["string", "null"], "maxLength": 500 },
+        "aclaracion_recibida": { "type": "boolean" },
+        "desenlace": { "enum": ["respuesta", "aclaracion", "sin_contexto", "repeticion", "presupuesto"] }
+      }
     }
   },
   "$defs": {

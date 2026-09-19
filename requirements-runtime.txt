@@ -24,4 +24,9 @@ langdetect>=1.0.9,<2         # lo pide extractores/comun.py al construir el Docu
 
 # Historial conversacional en PostgreSQL (docs/diseño_final/PLAN_CONTEXTO_CONVERSACIONAL.md §12).
 psycopg[binary,pool]>=3.2,<4
+
+# Plantilla de Excel y alta masiva de usuarios (app/usuarios/plantilla.py).
+openpyxl>=3.1,<4
+
+# Generación de informes PDF con marca de agua y visualizaciones.
 reportlab>=4.4,<6

@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { useEstadoConexion } from '../hooks/useEstadoConexion'
 import type { EstadoConexion } from '../servicios/agente'
-import type { Preferencias } from '../tipos'
+import { ETIQUETA_ROL, type Preferencias, type Usuario, type Vista } from '../tipos'
 import { PanelAccesibilidad } from './PanelAccesibilidad'
 import { Icono } from './ui/Icono'
 import { Segmentado } from './ui/Segmentado'
 import orionIcono from '../assets/orion-icono.png'
 import { Exportar } from './informes/Exportar'
-import type { Cuenta } from '../servicios/informes'
 
 /** Rótulo, color y explicación del estado de la API del agente. */
 function describirConexion(estado: EstadoConexion): { rotulo: string; color: string; titulo: string } {
@@ -35,19 +34,20 @@ interface Props {
   ocupado?: boolean
   historialVisible: boolean
   alternarHistorial: () => void
-  vista: 'chat' | 'tablero'
-  alCambiarVista: (vista: 'chat' | 'tablero') => void
+  vista: Vista
+  alCambiarVista: (vista: Vista) => void
   numeroVistas: number
   preferencias: Preferencias
   actualizar: <C extends keyof Preferencias>(clave: C, valor: Preferencias[C]) => void
   restablecer: () => void
-  usuario: Cuenta
+  usuario: Usuario
   alSalir: () => void
-  alAbrirUsuarios?: () => void
 }
 
 export function BarraSuperior({
-  sessionId, hastaTurno = 0, ocupado = false,
+  sessionId,
+  hastaTurno = 0,
+  ocupado = false,
   historialVisible,
   alternarHistorial,
   vista,
@@ -56,7 +56,8 @@ export function BarraSuperior({
   preferencias,
   actualizar,
   restablecer,
-  usuario,alSalir,alAbrirUsuarios,
+  usuario,
+  alSalir,
 }: Props) {
   const [abierto, setAbierto] = useState(false)
   const conexion = describirConexion(useEstadoConexion())
@@ -88,26 +89,45 @@ export function BarraSuperior({
           valor={vista}
           alCambiar={alCambiarVista}
           opciones={[
-            { valor: 'chat', etiqueta: 'Conversación' },
+            { valor: 'chat', etiqueta: 'Conversación', icono: 'conversacion' },
             {
               valor: 'tablero',
+              icono: 'grafica',
               etiqueta: numeroVistas > 0 ? `Tablero · ${numeroVistas}` : 'Tablero',
               descripcion:
                 numeroVistas > 0 ? `Tablero, ${numeroVistas} vistas montadas` : 'Tablero, sin vistas',
             },
+            // La administración de usuarios solo existe para el administrador.
+            ...(usuario.rol === 'admin'
+              ? [{ valor: 'usuarios' as const, etiqueta: 'Usuarios', icono: 'personas' as const }]
+              : []),
           ]}
         />
       </div>
 
       <div className="barra__acciones">
         <Exportar sessionId={sessionId} hastaTurno={hastaTurno} ocupado={ocupado} />
-        {alAbrirUsuarios&&<button className="btn btn--peq" onClick={alAbrirUsuarios} aria-label="Abrir el módulo de usuarios">Usuarios</button>}
-        <span className="barra__usuario" title={`${usuario.nombre} · ${usuario.rol}`}><span className="barra__inicial">{usuario.nombre.slice(0,1).toUpperCase()}</span><span className="barra__quien">{usuario.nombre}</span></span>
-        <button className="btn btn--fantasma btn--icono" onClick={alSalir} aria-label="Cerrar sesión"><Icono nombre="salir"/></button>
         <span className="chip barra__estado" title={conexion.titulo} role="status">
           <span className="chip__punto" style={{ color: conexion.color }} />
           {conexion.rotulo}
         </span>
+
+        <span className="barra__usuario" title={`${usuario.nombre} · ${ETIQUETA_ROL[usuario.rol]}`}>
+          <span className="barra__inicial" aria-hidden="true">
+            {usuario.nombre.slice(0, 1).toUpperCase()}
+          </span>
+          <span className="barra__quien">{usuario.nombre}</span>
+        </span>
+
+        <button
+          type="button"
+          className="btn btn--fantasma btn--icono"
+          onClick={alSalir}
+          aria-label="Cerrar sesión"
+          title="Cerrar sesión"
+        >
+          <Icono nombre="salir" />
+        </button>
 
         <div className="barra__a11y">
           <button

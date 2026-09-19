@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Acceso } from './componentes/acceso/Acceso'
+import { PanelUsuarios } from './componentes/admin/PanelUsuarios'
 import { BarraSuperior } from './componentes/BarraSuperior'
 import { PanelChat } from './componentes/chat/PanelChat'
 import { Historial } from './componentes/historial/Historial'
@@ -6,25 +8,54 @@ import { Tablero } from './componentes/tablero/Tablero'
 import { useConversaciones } from './hooks/useConversaciones'
 import { useMediaQuery } from './hooks/useMediaQuery'
 import { usePreferencias } from './hooks/usePreferencias'
-import './styles/informes.css'
 import { useSesion } from './hooks/useSesion'
-import { Acceso } from './componentes/acceso/Acceso'
-import { PanelUsuarios } from './componentes/admin/PanelUsuarios'
+import type { Vista } from './tipos'
+import { configuracion } from './servicios/agente'
 
-/** Dos interfaces, nunca las dos a la vez: conversar y mirar los datos son
- *  dos momentos distintos, y partir la pantalla entre ambos le quitaba aire a
- *  los dos. El historial acompaña a las dos, plegable igual en cada una. */
-type Vista = 'chat' | 'tablero'
+/* Interfaces que nunca comparten pantalla: conversar y mirar los datos son
+ * dos momentos distintos, y partir la pantalla entre ambos le quitaba aire a
+ * los dos. El historial acompaña al chat y al tablero; la administración de
+ * usuarios (solo admin) ocupa la pantalla entera. */
 
+/**
+ * Sin sesión no hay aplicación: el chat, el historial y el tablero solo
+ * existen dentro de `Escritorio`, que se monta con `key={usuario.id}`. Así,
+ * cambiar de usuario tira las conversaciones del anterior de la memoria y
+ * carga las del nuevo desde el servidor, donde cada usuario tiene las suyas.
+ */
 export default function App() {
   const { preferencias, actualizar, restablecer } = usePreferencias()
-  const sesion=useSesion()
-  if (!sesion.usuario) return <Acceso alEntrar={sesion.iniciarSesion} error={sesion.error} cargando={sesion.cargando}/>
-  return <Escritorio key={sesion.usuario.usuario} sesion={sesion} preferencias={preferencias} actualizar={actualizar} restablecer={restablecer}/>
+  const sesion = useSesion()
+
+  if (sesion.arranque === 'comprobando') {
+    return (
+      <div className="acceso" role="status">
+        <p className="acceso__pie">Comprobando la sesión…</p>
+      </div>
+    )
+  }
+  if (!sesion.usuario) return <Acceso alEntrar={sesion.iniciarSesion} />
+
+  return (
+    <Escritorio
+      key={sesion.usuario.id}
+      sesion={sesion}
+      preferencias={preferencias}
+      actualizar={actualizar}
+      restablecer={restablecer}
+    />
+  )
 }
 
-function Escritorio({sesion,preferencias,actualizar,restablecer}:{sesion:ReturnType<typeof useSesion>;preferencias:ReturnType<typeof usePreferencias>['preferencias'];actualizar:ReturnType<typeof usePreferencias>['actualizar'];restablecer:ReturnType<typeof usePreferencias>['restablecer']}) {
-  const [usuariosAbierto,setUsuariosAbierto]=useState(false)
+interface PropsEscritorio {
+  sesion: ReturnType<typeof useSesion>
+  preferencias: ReturnType<typeof usePreferencias>['preferencias']
+  actualizar: ReturnType<typeof usePreferencias>['actualizar']
+  restablecer: ReturnType<typeof usePreferencias>['restablecer']
+}
+
+function Escritorio({ sesion, preferencias, actualizar, restablecer }: PropsEscritorio) {
+  const usuario = sesion.usuario!
   const {
     conversaciones,
     activa,
@@ -37,7 +68,7 @@ function Escritorio({sesion,preferencias,actualizar,restablecer}:{sesion:ReturnT
     alternarFijada,
     quitarDelTablero,
     anadirAlTablero,
-  } = useConversaciones()
+  } = useConversaciones({ persistir: configuracion().modo === 'real' })
 
   const esEscritorio = useMediaQuery('(min-width: 1180px)')
 
@@ -78,7 +109,14 @@ function Escritorio({sesion,preferencias,actualizar,restablecer}:{sesion:ReturnT
     [anadirAlTablero],
   )
 
-  const historialComoCajon = historialVisible && !esEscritorio
+  // Si deja de ser admin (o la vista llega por error), vuelve al chat.
+  useEffect(() => {
+    if (vista === 'usuarios' && !sesion.esAdmin) setVista('chat')
+  }, [vista, sesion.esAdmin])
+
+  // La vista de usuarios ocupa la pantalla entera: el historial es del chat.
+  const conHistorial = historialVisible && vista !== 'usuarios'
+  const historialComoCajon = conHistorial && !esEscritorio
 
   return (
     <div className="app">
@@ -88,7 +126,7 @@ function Escritorio({sesion,preferencias,actualizar,restablecer}:{sesion:ReturnT
 
       <BarraSuperior
         sessionId={activa.sessionId}
-        hastaTurno={Math.max(0, ...activa.mensajes.map(m => m.turnoGuardado ?? 0))}
+        hastaTurno={Math.max(0, ...activa.mensajes.map((m) => m.turnoGuardado ?? 0))}
         ocupado={estado.fase !== 'inactivo'}
         historialVisible={historialVisible}
         alternarHistorial={() => setHistorialVisible((v) => !v)}
@@ -98,17 +136,14 @@ function Escritorio({sesion,preferencias,actualizar,restablecer}:{sesion:ReturnT
         preferencias={preferencias}
         actualizar={actualizar}
         restablecer={restablecer}
-        usuario={sesion.usuario!}
-        alSalir={()=>void sesion.cerrarSesion()}
-        alAbrirUsuarios={sesion.esAdmin?()=>setUsuariosAbierto(true):undefined}
+        usuario={usuario}
+        alSalir={sesion.cerrarSesion}
       />
 
-      {usuariosAbierto&&sesion.esAdmin&&<div className="modal" role="dialog" aria-modal="true"><button className="velo" aria-label="Cerrar usuarios" onClick={()=>setUsuariosAbierto(false)}/><div className="modal__caja"><PanelUsuarios actual={sesion.usuario!.usuario} alCerrar={()=>setUsuariosAbierto(false)}/></div></div>}
-
       <div
-        className={`app__cuerpo ${historialVisible && esEscritorio ? 'app__cuerpo--conHistorial' : ''}`}
+        className={`app__cuerpo ${conHistorial && esEscritorio ? 'app__cuerpo--conHistorial' : ''}`}
       >
-        {historialVisible && (
+        {conHistorial && (
           <>
             {historialComoCajon && (
               <button
@@ -134,7 +169,7 @@ function Escritorio({sesion,preferencias,actualizar,restablecer}:{sesion:ReturnT
         )}
 
         <main className="app__principal">
-          {vista === 'chat' ? (
+          {vista === 'chat' && (
             <PanelChat
               conversacion={activa}
               estado={estado}
@@ -142,15 +177,26 @@ function Escritorio({sesion,preferencias,actualizar,restablecer}:{sesion:ReturnT
               alCancelar={cancelar}
               alVerEnTablero={verEnTablero}
             />
-          ) : (
+          )}
+          {vista === 'tablero' && (
             <Tablero
-              visuales={activa.mensajes.flatMap(m => m.visuales ?? [])}
               ids={activa.tablero}
               maestroId={maestroId}
               alSeleccionarMaestro={setMaestroId}
               alQuitar={quitarDelTablero}
               alAnadir={anadirYMostrar}
             />
+          )}
+          {vista === 'usuarios' && sesion.esAdmin && (
+            <div className="vistaUsuarios scroll">
+              <PanelUsuarios
+                padron={sesion.padron}
+                actual={usuario}
+                alCrear={sesion.crearUsuario}
+                alAlternarEstado={sesion.alternarEstado}
+                alRecargar={sesion.recargarPadron}
+              />
+            </div>
           )}
         </main>
       </div>

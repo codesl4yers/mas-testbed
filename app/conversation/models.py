@@ -95,6 +95,8 @@ class TurnoEnCurso:
     turno_guardado: int | None = None
     hash_nuevo: bytes | None = None
     error: str | None = None
+    # El turno termino con una pregunta del agente (`preguntar_usuario`).
+    aclaracion: bool = False
 
     @property
     def con_historial(self) -> bool:

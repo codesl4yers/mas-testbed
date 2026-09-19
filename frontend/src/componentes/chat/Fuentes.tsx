@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { agruparPorDocumento } from '../../lib/documentos'
+import { documentosDisponibles, urlDocumento } from '../../servicios/agente'
 import type { Fragmento } from '../../tipos'
 import { ETIQUETA_FENOMENO_CORTA } from '../../tipos'
 import { Icono } from '../ui/Icono'
@@ -17,30 +19,51 @@ interface Props {
   resaltado?: PeticionResaltado | null
 }
 
+/** Id del elemento de un documento en el panel; la cita en línea apunta a él. */
+export const idDocumento = (idPanel: string, docId: string) => `${idPanel}-${docId}`
+
 /**
- * Panel de citas verificadas. Cada afirmación del agente queda anclada a los
- * fragmentos que la sustentan, con doc_id y chunk_id visibles: es el requisito
- * de trazabilidad de la Sección 3.3 llevado a la conversación.
+ * Documentos consultados. Uno por fila, breve: título, cuántos fragmentos se
+ * citaron, el mejor score y el enlace al archivo. El doc_id queda en la pista
+ * del título para quien necesite la trazabilidad exacta.
  */
 export function Fuentes({ fuentes, idPanel, resaltado }: Props) {
   const [abierto, setAbierto] = useState(false)
+  const [disponibles, setDisponibles] = useState<Record<string, boolean>>({})
   const elementos = useRef(new Map<string, HTMLLIElement>())
+  const documentos = useMemo(() => agruparPorDocumento(fuentes), [fuentes])
+  const docDelResaltado = resaltado
+    ? documentos.find((d) => d.chunkIds.includes(resaltado.chunkId))?.doc_id
+    : undefined
 
-  // Una cita pulsada abre el panel y lleva el foco a su fragmento.
+  // Una cita pulsada abre el panel y lleva el foco a su documento.
   useEffect(() => {
     if (!resaltado) return
     setAbierto(true)
   }, [resaltado])
 
   useEffect(() => {
-    if (!abierto || !resaltado) return
-    const nodo = elementos.current.get(resaltado.chunkId)
+    if (!abierto || !docDelResaltado) return
+    const nodo = elementos.current.get(docDelResaltado)
     if (!nodo) return
     nodo.scrollIntoView({ block: 'nearest' })
     nodo.focus({ preventScroll: true })
-  }, [abierto, resaltado])
+  }, [abierto, docDelResaltado, resaltado])
 
-  if (fuentes.length === 0) return null
+  // Se pregunta qué archivos existen solo al abrir el panel, una vez.
+  const ids = useMemo(() => documentos.map((d) => d.doc_id).filter(Boolean), [documentos])
+  useEffect(() => {
+    if (!abierto || ids.length === 0) return
+    let vigente = true
+    void documentosDisponibles(ids).then((mapa) => {
+      if (vigente) setDisponibles(mapa)
+    })
+    return () => {
+      vigente = false
+    }
+  }, [abierto, ids])
+
+  if (documentos.length === 0) return null
 
   return (
     <div className="fuentes">
@@ -53,73 +76,64 @@ export function Fuentes({ fuentes, idPanel, resaltado }: Props) {
       >
         <Icono nombre="chevron" tam={14} className={abierto ? 'girado' : undefined} />
         <Icono nombre="documento" tam={15} />
-        {fuentes.length} {fuentes.length === 1 ? 'fragmento citado' : 'fragmentos citados'}
-        <span className="fuentes__ids mono">
-          {fuentes.slice(0, 3).map((f) => f.doc_id).join(' · ')}
+        {documentos.length} {documentos.length === 1 ? 'documento consultado' : 'documentos consultados'}
+        <span className="fuentes__ids">
+          · {fuentes.length} {fuentes.length === 1 ? 'fragmento' : 'fragmentos'}
         </span>
       </button>
 
       {abierto && (
         <ul className="fuentes__lista" id={idPanel}>
-          {fuentes.map((fragmento) => (
-            <li
-              key={fragmento.chunk_id}
-              id={`${idPanel}-${fragmento.chunk_id}`}
-              className={`fuentes__item ${
-                resaltado?.chunkId === fragmento.chunk_id ? 'fuentes__item--resaltado' : ''
-              }`}
-              tabIndex={-1}
-              ref={(nodo) => {
-                if (nodo) elementos.current.set(fragmento.chunk_id, nodo)
-                else elementos.current.delete(fragmento.chunk_id)
-              }}
-            >
-              <div className="fuentes__encabezado">
-                {fragmento.fenomeno !== undefined && (
+          {documentos.map((documento) => {
+            const url = disponibles[documento.doc_id] ? urlDocumento(documento.doc_id) : null
+            return (
+              <li
+                key={documento.doc_id || documento.fuente}
+                id={idDocumento(idPanel, documento.doc_id)}
+                className={`fuentes__item ${
+                  docDelResaltado === documento.doc_id ? 'fuentes__item--resaltado' : ''
+                }`}
+                tabIndex={-1}
+                ref={(nodo) => {
+                  if (nodo) elementos.current.set(documento.doc_id, nodo)
+                  else elementos.current.delete(documento.doc_id)
+                }}
+              >
+                {documento.fenomeno !== undefined && (
                   <span
-                    className="chip"
-                    style={{ color: `var(--fenomeno-${fragmento.fenomeno})` }}
-                    title={ETIQUETA_FENOMENO_CORTA[fragmento.fenomeno]}
+                    className="fuentes__punto"
+                    style={{ color: `var(--fenomeno-${documento.fenomeno})` }}
+                    title={ETIQUETA_FENOMENO_CORTA[documento.fenomeno]}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="fuentes__titulo" title={`${documento.fuente} · ${documento.doc_id}`}>
+                  {documento.titulo}
+                </span>
+                <span className="fuentes__dato">
+                  {documento.fragmentos} {documento.fragmentos === 1 ? 'fragmento' : 'fragmentos'}
+                </span>
+                <span className="fuentes__dato mono">score {documento.score.toFixed(2)}</span>
+                {url ? (
+                  <a
+                    className="fuentes__abrir"
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Abrir el archivo de ${documento.titulo}`}
+                    title="Abrir el archivo"
                   >
-                    <span className="chip__punto" />
-                    {ETIQUETA_FENOMENO_CORTA[fragmento.fenomeno]}
+                    <Icono nombre="abrir" tam={14} />
+                    {documento.formato ? documento.formato.toUpperCase() : 'Abrir'}
+                  </a>
+                ) : (
+                  <span className="fuentes__sinArchivo" title="El archivo no está disponible en este servidor">
+                    {documento.formato ? documento.formato.toUpperCase() : 'sin archivo'}
                   </span>
                 )}
-                {fragmento.formato && <span className="chip">{fragmento.formato.toUpperCase()}</span>}
-                <span className="fuentes__score mono">score {fragmento.score.toFixed(2)}</span>
-              </div>
-
-              <p className="fuentes__titulo">{fragmento.fuente}</p>
-              {fragmento.texto && <p className="fuentes__extracto">«{fragmento.texto}»</p>}
-
-              <dl className="fuentes__trazas mono">
-                <div>
-                  <dt>doc_id</dt>
-                  <dd>{fragmento.doc_id}</dd>
-                </div>
-                <div>
-                  <dt>chunk_id</dt>
-                  <dd>{fragmento.chunk_id}</dd>
-                </div>
-                <div>
-                  <dt>posición</dt>
-                  <dd>{fragmento.posicion}</dd>
-                </div>
-                {fragmento.pagina != null && (
-                  <div>
-                    <dt>página</dt>
-                    <dd>{fragmento.pagina}</dd>
-                  </div>
-                )}
-                {fragmento.num_tokens !== undefined && (
-                  <div>
-                    <dt>tokens</dt>
-                    <dd>{fragmento.num_tokens}</dd>
-                  </div>
-                )}
-              </dl>
-            </li>
-          ))}
+              </li>
+            )
+          })}
         </ul>
       )}
     </div>

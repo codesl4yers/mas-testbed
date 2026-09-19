@@ -1,4 +1,5 @@
 import type { RespuestaChat } from './contrato'
+import { leerToken } from './cuentas'
 
 export interface DatoVisual {
   etiqueta: string
@@ -35,7 +36,11 @@ export function establecerCuentaDePrueba(valor: Cuenta | null) {
 }
 // Credencial sólo en memoria: al recargar, el usuario vuelve a iniciar sesión.
 export const cuentaActual = () => cuenta
-export const cabeceraAuth = (): Record<string, string> => cuenta ? { Authorization: `Bearer ${cuenta.token}` } : {}
+export const haySesionInforme = () => Boolean(cuenta?.token ?? leerToken())
+export const cabeceraAuth = (): Record<string, string> => {
+  const token = cuenta?.token ?? leerToken()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
 const base = () => (import.meta.env.VITE_ENDPOINT_AGENTE ?? '').replace(/\/+$/, '')
 
 export async function pedirInforme(path: string, init: RequestInit = {}): Promise<Response> {

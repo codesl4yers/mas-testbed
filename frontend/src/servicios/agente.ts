@@ -19,7 +19,7 @@ import {
   type SaludApi,
 } from './contrato'
 import { simularConsulta } from './simulacion'
-import { cabeceraAuth, cuentaActual, type TurnoGuardado } from './informes'
+import { cabeceraAuth, haySesionInforme, type TurnoGuardado } from './informes'
 
 /* ==========================================================================
    Capa de servicio del agente.
@@ -139,7 +139,7 @@ export async function enviarChat(
   senal?: AbortSignal,
 ): Promise<RespuestaChat & { informe?: TurnoGuardado }> {
   const respuesta = await pedir(
-    `${endpoint}${cuentaActual() ? '/informes/chat' : '/chat'}`,
+    `${endpoint}${haySesionInforme() ? '/informes/chat' : '/chat'}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...cabeceraAuth() },
@@ -148,7 +148,7 @@ export async function enviarChat(
     senal,
   )
   const recibido = await leerJson(respuesta)
-  const informe = cuentaActual() && recibido && typeof recibido === 'object' && 'composicion' in recibido ? recibido as TurnoGuardado : undefined
+  const informe = haySesionInforme() && recibido && typeof recibido === 'object' && 'composicion' in recibido ? recibido as TurnoGuardado : undefined
   const cuerpo = informe ? informe.respuesta : recibido
   if (!respuesta.ok) {
     throw new ErrorAgente(
@@ -212,7 +212,7 @@ export async function subirAdjunto(
   cuerpo.append('archivo', archivo, archivo.name)
 
   // Sin `Content-Type`: el navegador tiene que poner el boundary del multipart.
-  const respuesta = await pedir(`${endpoint}${cuentaActual() ? '/informes/adjuntos' : '/adjuntos'}`, { method: 'POST', body: cuerpo, ...(cuentaActual() ? { headers: cabeceraAuth() } : {}) }, senal)
+  const respuesta = await pedir(`${endpoint}${haySesionInforme() ? '/informes/adjuntos' : '/adjuntos'}`, { method: 'POST', body: cuerpo, ...(haySesionInforme() ? { headers: cabeceraAuth() } : {}) }, senal)
   const json = await leerJson(respuesta)
   if (!respuesta.ok) {
     throw new ErrorAgente(
@@ -316,7 +316,7 @@ async function consultarAgente(
             estado({
               fase: 'pensando',
               agente: 'agente_rag',
-              detalle: 'Recuperando evidencia del corpus y redactando la respuesta',
+              detalle: 'Interpretando la pregunta, buscando evidencia y redactando la respuesta',
             }),
           ),
         900,
@@ -354,9 +354,11 @@ async function consultarAgente(
   const agente = respuesta.metadata.agentes_invocados.at(-1) ?? 'orquestador'
 
   if (hallazgos.length > 0) {
-    const parametros = respuesta.evaluacion.tools_called.find(
-      (t) => t.name === HERRAMIENTA_RECUPERACION,
-    )?.input_parameters
+    // Con el agente autónomo hay varias búsquedas: la última es la mejor
+    // lectura que hizo de la pregunta.
+    const parametros = respuesta.evaluacion.tools_called
+      .filter((t) => t.name === HERRAMIENTA_RECUPERACION)
+      .at(-1)?.input_parameters
     alCambiarEstado(
       estado({
         fase: 'buscando',
@@ -390,4 +392,32 @@ export async function ejecutarConsulta(
 ): Promise<Mensaje> {
   if (config.modo === 'demo') return simularConsulta(pregunta, opciones)
   return consultarAgente(exigirEndpoint(config), pregunta, opciones)
+}
+
+/* --- Documentos originales del corpus ----------------------------------------- */
+
+/** Enlace para abrir el archivo de un documento citado (`GET /documentos/{doc_id}`). */
+export function urlDocumento(docId: string, config: Configuracion = configuracion()): string | null {
+  if (config.modo === 'demo' || !config.endpoint) return null
+  return `${config.endpoint}/documentos/${encodeURIComponent(docId)}`
+}
+
+/**
+ * Qué documentos se pueden abrir. Si la API no tiene los archivos montados, o
+ * no responde, ninguno: mejor no ofrecer el enlace que ofrecer uno roto.
+ */
+export async function documentosDisponibles(
+  docIds: string[],
+  config: Configuracion = configuracion(),
+): Promise<Record<string, boolean>> {
+  if (config.modo === 'demo' || !config.endpoint || docIds.length === 0) return {}
+  try {
+    const url = `${config.endpoint}/documentos?ids=${encodeURIComponent(docIds.join(','))}`
+    const respuesta = await fetch(url, { headers: { Accept: 'application/json' } })
+    if (!respuesta.ok) return {}
+    const cuerpo = (await respuesta.json()) as { documentos?: Record<string, boolean> }
+    return cuerpo.documentos ?? {}
+  } catch {
+    return {}
+  }
 }
