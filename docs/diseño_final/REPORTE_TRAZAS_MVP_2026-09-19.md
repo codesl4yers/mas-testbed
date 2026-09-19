@@ -82,25 +82,41 @@ También hay inconsistencias que dificultan agrupar incidentes:
 5. **P1 — operación:** crear listado paginado y persistencia PostgreSQL antes de
    usar las trazas como evidencia del equipo.
 
-## Skin propuesta para analizar una traza
+## Skill propuesta: `analizar_traza`
 
-Una sola pantalla, sin construir todavía un observability suite:
+Es una **skill operativa para el equipo**, no una tercera skill del Orquestador
+ni un agente adicional. Corre fuera del camino de respuesta y conserva la
+arquitectura productiva: Orquestador con seguridad + routing, y Agente RAG.
+
+| Elemento | Definición inicial |
+|---|---|
+| Activación | «analiza esta traza», «compara las últimas N», «busca falsos positivos» |
+| Entrada | uno o varios `trace_id`; opcionalmente etiqueta esperada ALLOW/BLOCK y nota humana |
+| Tools de diagnóstico | `obtener_traza`, futuro `listar_trazas`, `comparar_spans`, `validar_citas`, `renderizar_timeline` |
+| Salida | resumen Markdown + JSON de hallazgos + gráfico HTML/diagrama sencillo |
+| Seguridad | sólo lectura; redacta pregunta/contexto por defecto; nunca incluye keys, prompts completos ni cabeceras |
+
+Flujo muy por encima:
+
+1. Valida `TraceContext` y orden de spans.
+2. Reconstruye la secuencia Orquestador → tools → RAG con tiempo, tokens y costo.
+3. Compara decisión real con etiqueta humana y marca posible FP/FN.
+4. Cruza afirmaciones/citas contra los chunks recuperados y marca
+   `soportada`, `dudosa` o `sin_soporte`.
+5. Genera un timeline visual y una tabla de evidencia ordenada por ranking.
+6. Devuelve decisiones accionables: prompt, routing, recuperación, generación u
+   observabilidad.
+
+Visual mínimo generado por la skill:
 
 ```text
-┌ Filtros: fecha · estado · modelo · route · reason · tool · sólo fallos ┐
-│  ALLOW/BLOCK  FP marcados  p50/p95 latencia  costo  sin soporte        │
-├──────────────────────────── Timeline ───────────────────────────────────┤
-│ 1 Orquestador  1,39 s  ALLOW · confidence · reason · 257→47 tokens    │
-│ 2 buscar_corpus 128 ms  k 200→10 · score min/max · docs únicos         │
-│ 3 Agente RAG   3,96 s  4.036→509 tokens · USD 0,003272                │
-├ Evidencia ──────────────────────────────────────────────────────────────┤
-│ rango · score · fuente/página · chunk_id · citado sí/no · ver texto    │
-├ Respuesta ──────────────────────────────────────────────────────────────┤
-│ afirmaciones ↔ citas · soportada/dudosa/sin soporte                    │
-└ JSON redactado · copiar trace_id · marcar FP/FN + nota del evaluador   ┘
+Orquestador 1,39 s ──ALLOW──▶ buscar_corpus 128 ms ──10 chunks──▶ RAG 3,96 s
+       USD 0,000219             score/ranking                  USD 0,003272
+
+Evidencia: rango · score · fuente/página · chunk_id · citado · soporte
+Evaluación: esperado/real · FP/FN · afirmaciones sin soporte · recomendación
 ```
 
-Primera versión: tabla de trazas a la izquierda y detalle a la derecha. Los
-colores sólo apoyan el estado; siempre debe existir texto (`ALLOW`, `BLOCK`,
-`ERROR`, `SIN SOPORTE`). El marcado humano FP/FN es necesario para convertir las
-trazas en un conjunto de evaluación y no sólo en logs bonitos.
+Para implementarla hacen falta primero `GET /traces` paginado y enriquecer el
+span de recuperación con ranking/scores. El marcado humano FP/FN convierte las
+trazas en un conjunto de evaluación, no sólo en logs visuales.
