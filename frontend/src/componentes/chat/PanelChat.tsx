@@ -8,10 +8,10 @@ import { Redactor } from './Redactor'
 
 const ANUNCIO: Record<Estado['fase'], string> = {
   inactivo: '',
-  enrutando: 'El orquestador está enrutando la consulta.',
-  pensando: 'El agente está pensando.',
-  buscando: 'El agente está buscando fragmentos en el corpus.',
-  escribiendo: 'El agente está escribiendo la respuesta.',
+  enrutando: 'Orión está enrutando la consulta.',
+  pensando: 'Orión está pensando.',
+  buscando: 'Orión está buscando fragmentos en el corpus.',
+  escribiendo: 'Orión está escribiendo la respuesta.',
 }
 
 interface Props {
@@ -33,16 +33,16 @@ export function PanelChat({ conversacion, estado, alEnviar, alCancelar, alVerEnT
   }, [conversacion.mensajes.length, estado.fase, estado.parcial, estado.hallazgos.length])
 
   return (
-    <section className="chat" id="contenido" aria-label="Conversación con el asistente">
+    <section className="chat" id="contenido" aria-label="Conversación con Orión">
       <div className="chat__hilo scroll">
         {vacia ? (
           <div className="bienvenida">
             <span className="bienvenida__sello" aria-hidden="true">
               <Icono nombre="agente" tam={26} />
             </span>
-            <h2 className="bienvenida__titulo">Pregunta sobre el corpus</h2>
+            <h2 className="bienvenida__titulo">Habla con Orión</h2>
             <p className="bienvenida__texto">
-              El orquestador decide si responde con recuperación sobre el índice o si delega la
+              Orión decide si responde con recuperación sobre el índice o si delega la
               consulta al agente RAG. El componente de visualización queda reservado para
               el tablero de Reto 2. Toda afirmación queda citada con su{' '}
               <code>doc_id</code> y <code>chunk_id</code>.

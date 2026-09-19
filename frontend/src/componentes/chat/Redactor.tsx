@@ -16,8 +16,10 @@ const LIMITE = 2000
 export function Redactor({ ocupado, alEnviar, alCancelar }: Props) {
   const [texto, setTexto] = useState('')
   const [arrastrando, setArrastrando] = useState(false)
+  const [menuAdjuntarAbierto, setMenuAdjuntarAbierto] = useState(false)
   const campo = useRef<HTMLTextAreaElement>(null)
   const selector = useRef<HTMLInputElement>(null)
+  const adjuntarRef = useRef<HTMLDivElement>(null)
   // Un drag sobre un hijo dispara dragleave en el padre: se cuenta la
   // profundidad en vez de fiarse del último evento.
   const profundidad = useRef(0)
@@ -30,6 +32,27 @@ export function Redactor({ ocupado, alEnviar, alCancelar }: Props) {
     nodo.style.height = 'auto'
     nodo.style.height = `${Math.min(nodo.scrollHeight, 200)}px`
   }, [texto])
+
+  // El menú de "Adjuntar archivos" se cierra al hacer clic fuera o con Escape.
+  useEffect(() => {
+    if (!menuAdjuntarAbierto) return
+
+    function alPulsarFuera(evento: MouseEvent) {
+      if (adjuntarRef.current && !adjuntarRef.current.contains(evento.target as Node)) {
+        setMenuAdjuntarAbierto(false)
+      }
+    }
+    function alTeclear(evento: KeyboardEvent) {
+      if (evento.key === 'Escape') setMenuAdjuntarAbierto(false)
+    }
+
+    document.addEventListener('mousedown', alPulsarFuera)
+    document.addEventListener('keydown', alTeclear)
+    return () => {
+      document.removeEventListener('mousedown', alPulsarFuera)
+      document.removeEventListener('keydown', alTeclear)
+    }
+  }, [menuAdjuntarAbierto])
 
   // Con un archivo delante, la pregunta puede ser solo el archivo.
   const hayAlgoQueEnviar = texto.trim().length > 0 || adjuntos.resueltos.length > 0
@@ -66,6 +89,11 @@ export function Redactor({ ocupado, alEnviar, alCancelar }: Props) {
     adjuntos.agregar(evento.dataTransfer.files)
   }
 
+  function abrirSelectorArchivos() {
+    setMenuAdjuntarAbierto(false)
+    selector.current?.click()
+  }
+
   return (
     <form
       className={`redactor ${arrastrando ? 'redactor--arrastrando' : ''}`}
@@ -88,62 +116,63 @@ export function Redactor({ ocupado, alEnviar, alCancelar }: Props) {
     >
       <ColaAdjuntos adjuntos={adjuntos.adjuntos} alQuitar={adjuntos.quitar} />
 
-      <label className="solo-lectores" htmlFor="campo-pregunta">
-        Escribe tu pregunta al asistente
-      </label>
-      <textarea
-        id="campo-pregunta"
-        ref={campo}
-        className="redactor__campo"
-        rows={1}
-        maxLength={LIMITE}
-        value={texto}
-        placeholder="Pregunta sobre el corpus, o adjunta un archivo…"
-        onChange={(e) => setTexto(e.target.value)}
-        onKeyDown={alTeclear}
-        onPaste={alPegar}
-        aria-describedby="redactor-ayuda"
-      />
+      <div className="redactor__caja">
+        <div className="redactor__adjuntar" ref={adjuntarRef}>
+          <button
+            type="button"
+            className="btn btn--fantasma btn--icono"
+            onClick={() => setMenuAdjuntarAbierto((v) => !v)}
+            disabled={adjuntos.lleno}
+            aria-expanded={menuAdjuntarAbierto}
+            aria-haspopup="menu"
+            aria-label="Adjuntar archivos"
+            title={adjuntos.lleno ? 'Máximo 4 archivos por pregunta' : 'Adjuntar archivos'}
+          >
+            <Icono nombre="clip" tam={17} />
+          </button>
 
-      <input
-        ref={selector}
-        type="file"
-        className="solo-lectores"
-        multiple
-        accept={ACEPTA_ADJUNTO}
-        tabIndex={-1}
-        onChange={(e) => {
-          adjuntos.agregar(e.target.files ?? [])
-          // Sin esto, volver a elegir el mismo archivo no dispara `change`.
-          e.target.value = ''
-        }}
-      />
-
-      <div className="redactor__pie">
-        <button
-          type="button"
-          className="btn btn--peq"
-          onClick={() => selector.current?.click()}
-          disabled={adjuntos.lleno}
-          title={
-            adjuntos.lleno
-              ? 'Máximo 4 archivos por pregunta'
-              : 'Adjuntar PDF, Word, PowerPoint o imagen (también puedes pegar una captura)'
-          }
-        >
-          <Icono nombre="clip" tam={14} />
-          Adjuntar
-        </button>
-
-        <p className="redactor__ayuda" id="redactor-ayuda">
-          <kbd>Enter</kbd> envía · <kbd>Shift</kbd> + <kbd>Enter</kbd> salto de línea · pega una
-          captura para adjuntarla
-          {texto.length > LIMITE - 200 && (
-            <span className="redactor__conteo mono">
-              {texto.length} / {LIMITE}
-            </span>
+          {menuAdjuntarAbierto && (
+            <ul className="redactor__menu" role="menu">
+              <li role="none">
+                <button type="button" role="menuitem" onClick={abrirSelectorArchivos}>
+                  <Icono nombre="clip" tam={15} />
+                  Adjuntar archivos
+                </button>
+              </li>
+            </ul>
           )}
-        </p>
+
+          <input
+            ref={selector}
+            type="file"
+            className="solo-lectores"
+            multiple
+            accept={ACEPTA_ADJUNTO}
+            tabIndex={-1}
+            onChange={(e) => {
+              adjuntos.agregar(e.target.files ?? [])
+              // Sin esto, volver a elegir el mismo archivo no dispara `change`.
+              e.target.value = ''
+            }}
+          />
+        </div>
+
+        <label className="solo-lectores" htmlFor="campo-pregunta">
+          Escribe tu pregunta a Orión
+        </label>
+        <textarea
+          id="campo-pregunta"
+          ref={campo}
+          className="redactor__campo"
+          rows={1}
+          maxLength={LIMITE}
+          value={texto}
+          placeholder="Pregunta a Orión sobre el corpus, o adjunta un archivo…"
+          onChange={(e) => setTexto(e.target.value)}
+          onKeyDown={alTeclear}
+          onPaste={alPegar}
+          aria-describedby="redactor-ayuda"
+        />
 
         {ocupado ? (
           <button type="button" className="btn" onClick={alCancelar}>
@@ -151,12 +180,27 @@ export function Redactor({ ocupado, alEnviar, alCancelar }: Props) {
             Detener
           </button>
         ) : (
-          <button type="submit" className="btn btn--principal" disabled={!puedeEnviar}>
-            <Icono nombre="enviar" tam={15} />
-            {adjuntos.hayEnCurso ? 'Leyendo…' : 'Enviar'}
+          <button
+            type="submit"
+            className="btn btn--principal btn--icono"
+            disabled={!puedeEnviar}
+            aria-label={adjuntos.hayEnCurso ? 'Leyendo archivos adjuntos' : 'Enviar'}
+            title={adjuntos.hayEnCurso ? 'Leyendo archivos adjuntos' : 'Enviar'}
+          >
+            <Icono nombre="enviar" tam={16} />
           </button>
         )}
       </div>
+
+      <p className="redactor__ayuda" id="redactor-ayuda">
+        <kbd>Enter</kbd> envía · <kbd>Shift</kbd> + <kbd>Enter</kbd> salto de línea · pega una
+        captura para adjuntarla
+        {texto.length > LIMITE - 200 && (
+          <span className="redactor__conteo mono">
+            {texto.length} / {LIMITE}
+          </span>
+        )}
+      </p>
     </form>
   )
 }

@@ -21,7 +21,7 @@ function preparar() {
 }
 
 async function preguntar(usuario: ReturnType<typeof userEvent.setup>, texto: string) {
-  await usuario.type(screen.getByLabelText('Escribe tu pregunta al asistente'), `${texto}{Enter}`)
+  await usuario.type(screen.getByLabelText('Escribe tu pregunta a Orión'), `${texto}{Enter}`)
 }
 
 function hilo() {
@@ -38,7 +38,7 @@ describe('App conectada al backend', () => {
     const fetchSimulado = simularBackend()
     preparar()
 
-    expect(screen.getByRole('heading', { name: 'Pregunta sobre el corpus' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Habla con Orión' })).toBeInTheDocument()
     expect(await screen.findByText('Agente · simulado')).toBeInTheDocument()
     expect(fetchSimulado).toHaveBeenCalledWith(`${ENDPOINT}/health`, expect.anything())
   })

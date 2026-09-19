@@ -247,3 +247,6 @@ base_vectorial/
 .claude/
 # Indices de ablacion y comparacion de encoders. Se regeneran con generador.py.
 experimentos/
+
+# Salidas generadas por Claude (capturas, zips): no van al repo.
+Claude outputs/

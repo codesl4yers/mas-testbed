@@ -94,7 +94,7 @@ def proveedor_del_modelo(settings: Settings) -> str:
 def construir_ficha(settings: Settings, base_url: str) -> dict[str, Any]:
     return {
         "agente": {
-            "nombre": "Ad Astra RAG",
+            "nombre": "Orión",
             "descripcion": (
                 "Responde preguntas sobre el corpus documental de los tres fenomenos "
                 "del reto. Un orquestador aplica seguridad y enrutamiento en una sola "
