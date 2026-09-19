@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 import secrets
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -133,14 +133,24 @@ async def trace(
     x_admin_token: str = Header(default=""),
 ) -> dict[str, Any]:
     service = _service(request)
-    if not service.settings.admin_token or not secrets.compare_digest(
-        x_admin_token, service.settings.admin_token
-    ):
-        raise HTTPException(status_code=404, detail="traza no encontrada")
+    _authorize_trace_access(service, x_admin_token)
     result = service.traces.get(trace_id)
     if result is None:
         raise HTTPException(status_code=404, detail="traza no encontrada en memoria")
     return result
+
+
+@app.get("/traces")
+async def traces(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    x_admin_token: str = Header(default=""),
+) -> dict[str, Any]:
+    """Lista resúmenes recientes; el detalle sigue en /trace/{trace_id}."""
+    service = _service(request)
+    _authorize_trace_access(service, x_admin_token)
+    items = service.list_traces(limit)
+    return {"items": items, "count": len(items)}
 
 
 def _service(request: Request) -> AgentService:
@@ -148,3 +158,11 @@ def _service(request: Request) -> AgentService:
     if error:
         raise HTTPException(status_code=503, detail=error)
     return request.app.state.service
+
+
+def _authorize_trace_access(service: AgentService, token: str) -> None:
+    if not service.settings.admin_token or not secrets.compare_digest(
+        token, service.settings.admin_token
+    ):
+        # Se usa 404 para no revelar que el endpoint administrativo existe.
+        raise HTTPException(status_code=404, detail="traza no encontrada")

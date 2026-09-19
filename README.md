@@ -48,9 +48,10 @@ pip install -r requirements.txt
 
 ## MVP local del agente
 
-El backend de Etapa 2 expone `GET /health`, `GET /agent-card`, `POST /chat` y
-`GET /trace/{trace_id}`. La ruta de trazas requiere `X-Admin-Token`; Docker
-Compose usa un valor local que debe reemplazarse fuera de desarrollo. Usa el
+El backend de Etapa 2 expone `GET /health`, `GET /agent-card`, `POST /chat`,
+`GET /traces` y `GET /trace/{trace_id}`. Las rutas de trazas requieren
+`X-Admin-Token`; Docker Compose usa un valor local que debe reemplazarse fuera
+de desarrollo. Usa el
 índice existente de Etapa 1, mantiene `TraceContext` en memoria y ejecuta
 exactamente dos agentes: Orquestador (seguridad + routing) y Agente RAG
 (recuperación + respuesta).
@@ -88,6 +89,15 @@ el endpoint LiteLLM terminado en `/v1`, su key, el alias del modelo y sus tarifa
 efectivas. `.env.local` está ignorado por Git. Con el servicio arriba, ejecuta
 `powershell -File scripts/test_mvp.ps1` para probar salud, recuperación, bloqueo,
 idempotencia y acceso protegido a la traza sin imprimir credenciales.
+
+La skill operativa `analizar-traza` genera una vista redactada de las últimas
+ejecuciones. Lee el token únicamente desde el entorno y puede producir Markdown,
+JSON o una vista HTML local:
+
+```powershell
+$env:ADMIN_TOKEN = "<token-local>"
+python skills/analizar-traza/scripts/analizar_traza.py --latest 10 --output reporte-trazas.html
+```
 
 Para confirmar los alias habilitados por ADL después de poner la key, ejecuta
 `powershell -File scripts/discover_litellm.ps1`. El script consulta `/v1/models`

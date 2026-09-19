@@ -48,6 +48,23 @@ class AgentService:
         self.responses: dict[str, ChatResponse] = {}
         self.traces: dict[str, dict[str, Any]] = {}
 
+    def list_traces(self, limit: int = 20) -> list[dict[str, Any]]:
+        """Devuelve resúmenes recientes sin exponer preguntas ni respuestas."""
+        recientes = list(self.traces.values())[-limit:]
+        return [
+            {
+                "trace_id": trace["trace_id"],
+                "started_at": trace["started_at"],
+                "finished_at": trace["finished_at"],
+                "status": trace["status"],
+                "decision": trace["decision"],
+                "agents_invoked": trace["agents_invoked"],
+                "span_count": len(trace["spans"]),
+                "spent_usd": trace["budget"]["spent_usd"],
+            }
+            for trace in reversed(recientes)
+        ]
+
     async def chat(self, request: ChatRequest) -> ChatResponse:
         key = str(request.request_id)
         if key in self.responses:

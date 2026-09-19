@@ -80,6 +80,21 @@ def test_chat_desde_el_frontend_devuelve_el_contrato_y_la_cabecera(cliente):
     assert '"fuente": "documento.pdf"' in herramienta["output"]
 
 
+def test_listado_de_trazas_exige_token_y_devuelve_resumen(cliente):
+    chat = cliente.post("/chat", json={"input": "¿Qué dice el corpus?"})
+    trace_id = chat.json()["metadata"]["trace_id"]
+
+    assert cliente.get("/traces").status_code == 404
+    respuesta = cliente.get("/traces?limit=1", headers={"X-Admin-Token": "test-only"})
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["count"] == 1
+    item = respuesta.json()["items"][0]
+    assert item["trace_id"] == trace_id
+    assert "input" not in item
+    assert "output" not in item
+
+
 def test_origenes_cors_no_admite_comodin(monkeypatch):
     from app.settings import origenes_cors
 

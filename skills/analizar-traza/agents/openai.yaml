@@ -1,0 +1,4 @@
+interface:
+  display_name: "Analizar trazas"
+  short_description: "Diagnostica trazas del MVP RAG"
+  default_prompt: "Analiza las últimas trazas del MVP y reporta falsos positivos, herramientas, latencia, costo y evidencia."

@@ -65,7 +65,8 @@ También hay inconsistencias que dificultan agrupar incidentes:
 - Los spans de modelo dejan `parameters` y `result_summary` vacíos; falta versión
   de prompt, `finish_reason` e ID de solicitud del proveedor.
 - Un error de proveedor no crea hoy un span `error` durable.
-- No existe `GET /traces`; hay que conocer el `trace_id`.
+- `GET /traces` ya lista hasta 100 resúmenes recientes, pero todavía no tiene
+  cursor ni persistencia durable.
 - Al reiniciar se pierden tanto las trazas buenas como la evidencia de fallos.
 
 ## Decisiones recomendadas
@@ -79,10 +80,10 @@ También hay inconsistencias que dificultan agrupar incidentes:
    arbitrario tomado de esta muestra.
 4. **P1 — seguridad:** convertir `reason_code` y `confidence` en campos cerrados
    y mantener una suite de preguntas legítimas con vocabulario sensible.
-5. **P1 — operación:** crear listado paginado y persistencia PostgreSQL antes de
-   usar las trazas como evidencia del equipo.
+5. **P1 — operación:** añadir paginación por cursor y persistencia PostgreSQL
+   antes de usar las trazas como evidencia durable del equipo.
 
-## Skill propuesta: `analizar_traza`
+## Skill MVP: `analizar-traza`
 
 Es una **skill operativa para el equipo**, no una tercera skill del Orquestador
 ni un agente adicional. Corre fuera del camino de respuesta y conserva la
@@ -92,31 +93,29 @@ arquitectura productiva: Orquestador con seguridad + routing, y Agente RAG.
 |---|---|
 | Activación | «analiza esta traza», «compara las últimas N», «busca falsos positivos» |
 | Entrada | uno o varios `trace_id`; opcionalmente etiqueta esperada ALLOW/BLOCK y nota humana |
-| Tools de diagnóstico | `obtener_traza`, futuro `listar_trazas`, `comparar_spans`, `validar_citas`, `renderizar_timeline` |
+| Tools de diagnóstico | `GET /traces`, `GET /trace/{id}` y `scripts/analizar_traza.py` |
 | Salida | resumen Markdown + JSON de hallazgos + gráfico HTML/diagrama sencillo |
 | Seguridad | sólo lectura; redacta pregunta/contexto por defecto; nunca incluye keys, prompts completos ni cabeceras |
 
 Flujo muy por encima:
 
-1. Valida `TraceContext` y orden de spans.
+1. Lee `TraceContext` y los spans disponibles.
 2. Reconstruye la secuencia Orquestador → tools → RAG con tiempo, tokens y costo.
 3. Compara decisión real con etiqueta humana y marca posible FP/FN.
-4. Cruza afirmaciones/citas contra los chunks recuperados y marca
-   `soportada`, `dudosa` o `sin_soporte`.
-5. Genera un timeline visual y una tabla de evidencia ordenada por ranking.
-6. Devuelve decisiones accionables: prompt, routing, recuperación, generación u
-   observabilidad.
+4. Genera un timeline visual con decisión, tools, latencia, tokens, costo y
+   cantidad de chunks.
+5. Omite preguntas, respuestas, contexto y credenciales del reporte.
 
 Visual mínimo generado por la skill:
 
 ```text
 Orquestador 1,39 s ──ALLOW──▶ buscar_corpus 128 ms ──10 chunks──▶ RAG 3,96 s
-       USD 0,000219             score/ranking                  USD 0,003272
+       USD 0,000219                                           USD 0,003272
 
-Evidencia: rango · score · fuente/página · chunk_id · citado · soporte
-Evaluación: esperado/real · FP/FN · afirmaciones sin soporte · recomendación
+Resumen: esperado/real · FP/FN · tools · tokens · latencia · costo · chunks
 ```
 
-Para implementarla hacen falta primero `GET /traces` paginado y enriquecer el
-span de recuperación con ranking/scores. El marcado humano FP/FN convierte las
-trazas en un conjunto de evaluación, no sólo en logs visuales.
+La versión mínima ya está implementada en `skills/analizar-traza`. Quedan para
+una siguiente iteración: paginación por cursor, ranking/scores dentro del span,
+extracción de citas y verificación automática afirmación ↔ evidencia. El marcado
+humano FP/FN ya está soportado mediante `--expected`.

@@ -105,6 +105,21 @@ def test_request_id_es_idempotente_en_memoria():
     assert second.metadata.trace_id == first.metadata.trace_id
 
 
+def test_lista_trazas_recientes_sin_contenido_sensible():
+    settings = settings_mock()
+    service = AgentService(settings, FakeRetrieval(), ModelClient(settings))
+    primera = asyncio.run(service.chat(ChatRequest(input="pregunta secreta uno")))
+    segunda = asyncio.run(service.chat(ChatRequest(input="pregunta secreta dos")))
+
+    items = service.list_traces(limit=1)
+
+    assert len(items) == 1
+    assert items[0]["trace_id"] == str(segunda.metadata.trace_id)
+    assert items[0]["trace_id"] != str(primera.metadata.trace_id)
+    assert "input" not in items[0]
+    assert "output" not in items[0]
+
+
 def test_presupuesto_real_no_puede_reservar_mas_de_medio_dolar():
     settings = replace(
         settings_mock(),
